@@ -20,7 +20,7 @@ a,button{border:1px solid #222;border-radius:8px;padding:10px 14px;background:#f
 <div class="top"><a id="back" href="./index.html">← Return</a><button onclick="window.print()">Print Runtime Chart</button></div>
 <div id="app" class="sheet">Loading runtime chart…</div>
 </div>
-<script src="universal/build-buy-tools.js"></script>
+<script src="universal/build-buy-tools.js?v=20261130-runtime-slots"></script>
 <script>
 (function(){
 'use strict';
@@ -29,7 +29,6 @@ const clean=v=>String(v==null?'':v).replace(/^\uFEFF/,'').trim();
 const esc=v=>clean(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 function parseCSV(text){const rows=[];let row=[],field='',quoted=false;for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'&&text[i+1]==='"'){field+='"';i++}else if(c==='"')quoted=false;else field+=c}else{if(c==='"')quoted=true;else if(c===','){row.push(field);field=''}else if(c==='\n'){row.push(field.replace(/\r$/,''));rows.push(row);row=[];field=''}else field+=c}}if(field.length||row.length){row.push(field);rows.push(row)}const h=(rows.shift()||[]).map(clean);return rows.filter(r=>r.some(x=>clean(x)!=='')).map(r=>Object.fromEntries(h.map((k,i)=>[k,r[i]||''])))}
 async function csv(path){const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw new Error(path+' '+r.status);return parseCSV(await r.text())}
-function val(row,id,suffix){for(let i=1;i<=10;i++){if(clean(row['BatteryID'+i]).toUpperCase()===id.toUpperCase())return clean(row['RunTime'+suffix+i])}return ''}
 async function init(){
  const back=document.getElementById('back');back.href=ret||('./marketplace.html?category='+encodeURIComponent(category));back.textContent='← Return to '+category;
  try{
@@ -37,13 +36,11 @@ async function init(){
   const product=products.find(x=>clean(x.SKU)===sku);if(!product)throw new Error('Product SKU not found');
   const {records,batteries:availableBatteries}=window.WEPBuildBuy.context(product,runtime,batteries,[]);
   const row=records[0];if(!row)throw new Error('No runtime chart is available for this product.');
-  const ids=[];for(let i=1;i<=10;i++){const id=clean(row['BatteryID'+i]);if(id)ids.push(id)}
   const name=clean(product.Model)||clean(product.Description)||sku;
   const batteryKey=value=>clean(value).replace(/\s+/g,'').toUpperCase();
-  const rows=ids.flatMap(id=>{
+  const rows=window.WEPBuildBuy.batteryRuntimeSlots(row).flatMap(({id,min:low,max:high})=>{
     const b=availableBatteries.find(x=>[x.BatteryID,x.Model,x.SKU].some(v=>batteryKey(v)===batteryKey(id)));
     if(!b)return [];
-    const low=val(row,id,'Min'),high=val(row,id,'Max');
     const runtime=low&&high?(low===high?low+' min':low+' - '+high+' min'):low?low+' min':high?high+' min':'—';
     return '<tr><th>'+esc(clean(b.Model)||id)+'</th><td>'+esc(runtime)+'</td><td>'+esc(clean(b.Ah)||'—')+'</td><td>'+esc(clean(b.Wh)||'—')+'</td><td>'+esc(clean(b.WeightLb)||'—')+'</td></tr>';
   }).join('');
