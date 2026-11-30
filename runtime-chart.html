@@ -20,6 +20,7 @@ a,button{border:1px solid #222;border-radius:8px;padding:10px 14px;background:#f
 <div class="top"><a id="back" href="./index.html">← Return</a><button onclick="window.print()">Print Runtime Chart</button></div>
 <div id="app" class="sheet">Loading runtime chart…</div>
 </div>
+<script src="universal/build-buy-tools.js"></script>
 <script>
 (function(){
 'use strict';
@@ -34,16 +35,19 @@ async function init(){
  try{
   const [products,runtime,batteries]=await Promise.all([csv('brands/stihl/data/products.csv'),csv('brands/stihl/data/compatibility-runtime.csv'),csv('brands/stihl/data/batteries.csv')]);
   const product=products.find(x=>clean(x.SKU)===sku);if(!product)throw new Error('Product SKU not found');
-  const row=runtime.find(x=>clean(x.ToolSKU)===sku);if(!row)throw new Error('No runtime chart is available for this product.');
+  const {records,batteries:availableBatteries}=window.WEPBuildBuy.context(product,runtime,batteries,[]);
+  const row=records[0];if(!row)throw new Error('No runtime chart is available for this product.');
   const ids=[];for(let i=1;i<=10;i++){const id=clean(row['BatteryID'+i]);if(id)ids.push(id)}
-  if(!ids.length)throw new Error('No compatible battery runtime data is listed for this product.');
   const name=clean(product.Model)||clean(product.Description)||sku;
-  const rows=ids.map(id=>{
-    const b=batteries.find(x=>[x.BatteryID,x.Model].map(clean).some(v=>v.toUpperCase()===id.toUpperCase()))||{};
+  const batteryKey=value=>clean(value).replace(/\s+/g,'').toUpperCase();
+  const rows=ids.flatMap(id=>{
+    const b=availableBatteries.find(x=>[x.BatteryID,x.Model,x.SKU].some(v=>batteryKey(v)===batteryKey(id)));
+    if(!b)return [];
     const low=val(row,id,'Min'),high=val(row,id,'Max');
     const runtime=low&&high?(low===high?low+' min':low+' - '+high+' min'):low?low+' min':high?high+' min':'—';
     return '<tr><th>'+esc(clean(b.Model)||id)+'</th><td>'+esc(runtime)+'</td><td>'+esc(clean(b.Ah)||'—')+'</td><td>'+esc(clean(b.Wh)||'—')+'</td><td>'+esc(clean(b.WeightLb)||'—')+'</td></tr>';
   }).join('');
+  if(!rows)throw new Error('No compatible battery runtime data is listed for this product.');
   document.getElementById('app').innerHTML='<h1>'+esc(name)+' Runtime Chart</h1><div class="sub">SKU '+esc(sku)+'</div><div class="table-wrap"><table class="runtime"><thead><tr><th>Battery</th><th>Estimated Runtime</th><th>Ah</th><th>Wh</th><th>Weight (lb.)</th></tr></thead><tbody>'+rows+'</tbody></table></div><div class="note">* Estimated runtime may vary based on operating conditions, application and battery condition.</div>';
  }catch(e){document.getElementById('app').innerHTML='<h1>Runtime Chart</h1><p>'+esc(e.message)+'</p>'}
 }
