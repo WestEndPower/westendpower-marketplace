@@ -28,9 +28,34 @@ function versions(products,product){
 }
 function versionMarkup(products,product,brand,returnUrl){const rows=versions(products,product);if(rows.length<2)return '';return '<fieldset class="wep-versions"><legend>Choose your version</legend>'+rows.map(x=>{const selected=clean(x.SKU)===clean(product.SKU),kit=/^(kit|package)$/i.test(clean(x.ProductType)),price=positive(x.SalePrice)||positive(x.MSRP);const params=new URLSearchParams({brand,sku:clean(x.SKU)});if(returnUrl)params.set('return',returnUrl);const url='product-options.html?'+params;return '<a class="wep-version'+(selected?' selected':'')+'" '+(selected?'aria-current="true" ':'')+'href="'+esc(url)+'"><strong>'+(kit?'Kit / Package':/battery/i.test(product.PowerType)?'Tool Only':esc(x.Model||'Configuration'))+'</strong><span>'+esc(x.Description||x.Model)+'</span><small>SKU '+esc(x.SKU)+'</small><b>'+(price?'$'+price.toFixed(2):'Contact Us')+'</b>'+(selected?'<small>Selected</small>':'')+'</a>';}).join('')+'</fieldset>';}
 function parseCSV(text){let field='',row=[],quoted=false,rows=[];text=String(text).replace(/^\uFEFF/,'');for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else quoted=false;}else field+=c;}else if(c==='"')quoted=true;else if(c===','||c==='\n'||c==='\r'){row.push(field);field='';if(c!==','){if(c==='\r'&&text[i+1]==='\n')i++;if(row.some(clean))rows.push(row);row=[];}}else field+=c;}if(quoted)throw Error('Incomplete CSV');if(field||row.length){row.push(field);rows.push(row);}const headers=(rows.shift()||[]).map(clean);return rows.map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||''])));}
-function ids(rows,prefix){return new Set(rows.flatMap(r=>Array.from({length:10},(_,i)=>key(r[prefix+(i+1)]))).filter(Boolean));}
-function context(product,runtime,batteries,chargers){let records=runtime.filter(r=>clean(r.ToolSKU)===clean(product.SKU)&&active(r)&&!clean(r.AttachmentSKU));const b=ids(records,'BatteryID'),c=ids(records,'ChargerID');const bats=batteries.filter(x=>usable(x)&&[x.BatteryID,x.Model,x.SKU].some(v=>b.has(key(v)))||usable(x)&&['T','TRUE','1','X'].includes(key(x[product.SKU])));const chgs=chargers.filter(x=>usable(x)&&[x.ChargerID,x.Model,x.ChargerName,x.SKU].some(v=>c.has(key(v)))||usable(x)&&['T','TRUE','1','X'].includes(key(x[product.SKU])));return {product,records,batteries:bats,chargers:chgs};}
-function runtimeText(ctx,battery){for(const r of ctx.records)for(let i=1;i<=10;i++)if([battery.BatteryID,battery.Model,battery.SKU].some(v=>key(v)&&key(v)===key(r['BatteryID'+i]))){const min=positive(r['RunTimeMin'+i]),max=positive(r['RunTimeMax'+i]);if(min&&max)return (min===max?min:min+'–'+max)+' min';if(max)return 'Up to '+max+' min';if(min)return min+' min';}return '';}
+function batteryRuntimeSlots(row){
+ const slots=Object.keys(row).map(header=>/^BatteryID([1-9][0-9]*)$/.exec(header)).filter(Boolean);
+ return slots.sort((a,b)=>Number(a[1])-Number(b[1])).map(([header,index])=>({
+  id:clean(row[header]),
+  min:clean(row['RunTimeMin'+index]),
+  max:clean(row['RunTimeMax'+index])
+ })).filter(slot=>slot.id);
+}
+function context(product,runtime,batteries,chargers){
+ const records=runtime.filter(r=>clean(r.ToolSKU)===clean(product.SKU)&&active(r)&&!clean(r.AttachmentSKU));
+ const batteryIds=new Set(records.flatMap(batteryRuntimeSlots).map(slot=>key(slot.id)));
+ const chargerIds=new Set(records.flatMap(r=>Array.from({length:10},(_,i)=>key(r['ChargerID'+(i+1)]))).filter(Boolean));
+ const markedCompatible=row=>['T','TRUE','1','X'].includes(key(row[product.SKU]));
+ const bats=batteries.filter(row=>usable(row)&&([row.BatteryID,row.Model,row.SKU].some(value=>batteryIds.has(key(value)))||markedCompatible(row)));
+ const chgs=chargers.filter(row=>usable(row)&&([row.ChargerID,row.Model,row.ChargerName,row.SKU].some(value=>chargerIds.has(key(value)))||markedCompatible(row)));
+ return {product,records,batteries:bats,chargers:chgs};
+}
+function runtimeText(ctx,battery){
+ const aliases=[battery.BatteryID,battery.Model,battery.SKU].map(key);
+ for(const slot of ctx.records.flatMap(batteryRuntimeSlots)){
+  if(!aliases.includes(key(slot.id)))continue;
+  const min=positive(slot.min),max=positive(slot.max);
+  if(min&&max)return (min===max?min:min+'–'+max)+' min';
+  if(max)return 'Up to '+max+' min';
+  if(min)return min+' min';
+ }
+ return '';
+}
 function chargeTime(battery,charger){for(let i=1;i<=10;i++)if([charger.ChargerID,charger.Model,charger.ChargerName,charger.SKU].some(v=>key(v)&&key(v)===key(battery['ChargerID'+i]))){const a=positive(battery['Charger'+i+' 80%']),b=positive(battery['Charger'+i+' 100%']);if(a||b)return {a,b};}return null;}
 function hasChart(ctx){return !!estimate(ctx.product)||ctx.batteries.some(b=>runtimeText(ctx,b)||estimate(b)||ctx.chargers.some(c=>chargeTime(b,c)));}
 function cardInfo(x,type,ctx){let html='';const available=type==='battery'?!!runtimeText(ctx,x):type==='charger'?ctx.batteries.some(b=>chargeTime(b,x)):false;return html+(available?'<button type="button" class="stock-action wep-card-chart" data-wep-card-kind="'+type+'" data-wep-card-sku="'+esc(x.SKU)+'">'+(type==='battery'?'Run Time':'Charge Times')+'</button>':'');}
@@ -61,7 +86,7 @@ function energySpecs(x,type){
  return cells.length?'<div class="wep-energy-specs">'+cells.join('')+'</div>':'';
 }
 
-const api={energySpecs,energyKWh,estimate,costMarkup,versions,versionMarkup,parseCSV,context,runtimeText,chargeTime,hasChart,cardInfo,chartMarkup,openChart,load,usable};
+const api={energySpecs,energyKWh,estimate,costMarkup,versions,versionMarkup,parseCSV,context,batteryRuntimeSlots,runtimeText,chargeTime,hasChart,cardInfo,chartMarkup,openChart,load,usable};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(root)root.WEPBuildBuy=api;
 if(typeof document!=='undefined')document.addEventListener('click',async e=>{const a=e.target.closest('[data-wep-runtime-brand]');if(!a)return;e.preventDefault();try{openChart(await load(a.dataset.wepRuntimeBrand,a.dataset.wepRuntimeSku));}catch(error){alert('Unable to load the chart: '+error.message);}});
