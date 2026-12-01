@@ -46,8 +46,16 @@ test('package cards keep bare-tool identity, link the image, and share compact a
  const {window,f,c}=fixture(),html=window.WestEndMarketplaceCard.render(f,c);
  assert.match(html,/SKU: TOOL/);assert.match(html,/data-wep-view-sku="KIT"/);assert.match(html,/title="Bare Blower"/);assert.match(html,/href="https:\/\/manufacturer.example\/blower"/);
  assert.ok(html.indexOf('3 years')<html.indexOf('market-buy'));
- assert.equal((html.match(/data-pp-inventory/g)||[]).length,1);assert.doesNotMatch(html,/Check Inventory|View Details|wep-card-build|data-pp-build/);
+ assert.match(html,/href="price-tag\.html\?brand=STIHL&amp;sku=TOOL&amp;selected=KIT"[^>]*>Price Tag</);
+ assert.doesNotMatch(html,/Check Inventory|> Inventory<|View Details|wep-card-build|data-pp-build/);
  assert.match(html,/data-pp-add/);assert.match(html,/>Run Times</);
+});
+test('gas equipment retains its lower inventory action',()=>{
+ const {window,f,c}=fixture();
+ f.power='Gas';
+ const html=window.WestEndMarketplaceCard.render(f,c);
+ assert.match(html,/market-card-action-row"><button[^>]+data-pp-inventory/);
+ assert.doesNotMatch(html,/price-tag\.html/);
 });
 test('builder links use exact kit SKU or explicit changed components without adding to cart',()=>{
  const {window,document,f,c}=fixture(),api=window.WestEndPackagePricing;
@@ -132,18 +140,28 @@ test('tractor card keeps the description fixed but shows the selected configurat
  assert.equal(c.selectedPriceVariant(f).sku,'SA325BI-L');
 });
 
-test('tractor inventory lists only the selected exact SKU while battery inventory retains its options',()=>{
+test('header availability retains exact tractor and selected battery package contents',()=>{
  for(const compact of [true,false]){
   const {window,document,f,c}=fixture(),dialogs=[],seen=[];
   if(compact){f.category='Compact Tractors';f.power='Diesel';}
-  document.body={append(d){dialogs.push(d);}};
-  document.createElement=tag=>tag==='template'?{content:{querySelector(){return {innerHTML:'Store availability'};}}}:{setAttribute(){},querySelector(){return {};},addEventListener(){},showModal(){}};
-  c.inventoryMarkup=(_,v)=>{seen.push(v.sku);return '';};window.WestEndPackagePricing.actions(f,c);
-  const host={dataset:{key:f.key}},check={focus(){}};
-  const target={closest(s){return s==='.wep-restored-card'?host:s==='[data-pp-inventory]'?check:null;}};
+  document.body={append(dialog){dialogs.push(dialog);}};
+  document.createElement=()=>({setAttribute(){},querySelector(){return {};},addEventListener(){},showModal(){}});
+  c.inventoryStatus=(_,variant)=>{seen.push(variant.sku);return {locations:[{name:'New Milford',phone:'8605550100'}]};};
+  window.WestEndPackagePricing.actions(f,c);
+  const host={dataset:{key:f.key}},check={dataset:{stockLabel:'Check Availability'},focus(){}};
+  const target={closest(selector){return selector==='.wep-restored-card'?host:selector==='[data-pp-inventory]'?check:null;}};
   window.WestEndPackagePricing.handle({target});
-  if(compact){assert.deepEqual(seen,['KIT']);assert.match(dialogs[0].innerHTML,/Selected Configuration Inventory/);assert.doesNotMatch(dialogs[0].innerHTML,/SKU: TOOL/);}
-  else {assert.ok(seen.includes('TOOL'));assert.ok(seen.includes('KIT'));assert.ok(seen.includes('BAT2'));assert.match(dialogs[0].innerHTML,/Tool &amp; Package Inventory/);}
+  const html=decodeURIComponent(dialogs[0].innerHTML);
+  assert.match(html,/<h2>Check Availability<\/h2>/);
+  if(compact){
+   assert.deepEqual(seen,['KIT']);
+   assert.doesNotMatch(html,/SKU: TOOL/);
+  }else{
+   assert.deepEqual(seen,['TOOL']);
+   assert.match(html,/SKU: TOOL/);
+   assert.match(html,/SKU: BAT\)/);
+   assert.match(html,/SKU: CHG\)/);
+  }
  }
 });
 

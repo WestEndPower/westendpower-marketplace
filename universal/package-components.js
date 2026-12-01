@@ -8,11 +8,17 @@
  const cents=v=>{const n=amount(v);if(n===null)throw Error('Component pricing needs confirmation.');return Math.round((n+Number.EPSILON)*100);};
  const fields={battery:'batteries',charger:'chargers',attachment:'attachments',accessory:'accessories',part:'parts'};
  const family=r=>key(r.BuildFamily||r.MarketplaceFamily||r.Model);
+ const pricingDay=now=>now.toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+ const validDates=(day,start,end)=>(!clean(start)||day>=clean(start).slice(0,10))&&(!clean(end)||day<=clean(end).slice(0,10));
+ function activeSale(row,now=new Date()){
+  const msrp=amount(row.MSRP),sale=amount(row.SalePrice);
+  return sale>0&&msrp>sale&&validDates(pricingDay(now),row.SaleStartDate,row.SaleEndDate)?sale:null;
+ }
  function current(row,now=new Date()){
-  const day=now.toLocaleDateString('en-CA',{timeZone:'America/New_York'}),valid=(a,b)=>(!clean(a)||day>=clean(a).slice(0,10))&&(!clean(b)||day<=clean(b).slice(0,10));
-  const msrp=amount(row.MSRP),sale=amount(row.SalePrice),rebate=amount(row.RebateToCustomer);
-  if(sale>0&&msrp>sale&&valid(row.SaleStartDate,row.SaleEndDate))return sale;
-  if(rebate>0&&msrp>rebate&&valid(row.RebateStartDate,row.RebateEndDate))return Math.round((msrp-rebate)*100)/100;
+  const sale=activeSale(row,now);
+  if(sale!==null)return sale;
+  const msrp=amount(row.MSRP),rebate=amount(row.RebateToCustomer);
+  if(rebate>0&&msrp>rebate&&validDates(pricingDay(now),row.RebateStartDate,row.RebateEndDate))return Math.round((msrp-rebate)*100)/100;
   return msrp;
  }
  function definition(product,products,packages,catalog){
@@ -94,5 +100,5 @@
   catch(error){delete line.kitComponents;line.kitBreakdownIssue=error.message;}return line;
  }
  function displayLines(lines){return (lines||[]).flatMap(line=>Array.isArray(line.kitComponents)&&line.kitComponents.length?line.kitComponents.map((c,i)=>({...line,...c,productName:(i===0?'Package '+line.sku+' · '+new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(line.itemTotal)+' total — ':'')+c.productName,brandId:line.brandId,setupTotal:i===0?line.setupTotal:0,setupSelected:i===0?line.setupSelected:false,setupUnit:i===0?line.setupUnit:0,assemblyOption:i===0?line.assemblyOption:'',kitComponents:undefined,pricingSource:line.pricingSource,packageSku:line.sku,packagePrice:line.itemTotal,packageQuantity:line.quantity,baseUnitPrice:c.regularUnitPrice})): [line]);}
- return {key,active,amount,current,definition,allocate,breakdown,required,batteryGroup,shortName,visible,displayLines,reprice};
+ return {key,active,amount,activeSale,current,definition,allocate,breakdown,required,batteryGroup,shortName,visible,displayLines,reprice};
 });

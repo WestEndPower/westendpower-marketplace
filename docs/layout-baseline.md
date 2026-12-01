@@ -65,7 +65,7 @@ Change a baseline only when John requests or approves that layout change.
 ## Price-tag actions (October 26, 2026)
 
 - Bare-tool heading, SKU and image stay fixed while battery/charger packages change. The image opens ProductURL, falling back to the internal product page.
-- One action row below purchase boxes contains Inventory, Compare, Run Times when applicable, and cart icon + Add. Inventory lists tool, listed kits and compatible component options together.
+- Battery-tool action rows contain Price Tag, Compare, Run Times, and cart icon + Add. Price Tag opens a printable US Letter showroom sheet. Other equipment retains the lower Inventory action. The upper-right inventory or availability action remains available on all cards.
 - View All Promotions and Out-the-Door Price sit side by side below any financing offer. Both open the same builder with identical selections/payment options; View All Promotions opens the top, Out-the-Door Price jumps to the itemized quote. No separate View Details or Build & Buy card button.
 - Component options wrap when necessary; do not hide choices in a horizontal scroller.
 

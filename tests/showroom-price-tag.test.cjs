@@ -1,0 +1,83 @@
+'use strict';
+
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const vm = require('node:vm');
+const kit = require('../universal/package-components.js');
+
+async function render(sku, selected, files) {
+ const params = new URLSearchParams({brand: 'STIHL', sku});
+ if (selected) params.set('selected', selected);
+ let complete;
+ const ready = new Promise(resolve => {complete = resolve;});
+ const app = {dataset: {}, querySelector: () => null, set textContent(value) {complete(value);}};
+ const button = {addEventListener() {complete(app.innerHTML);}};
+ const sandbox = {
+  document: {addEventListener() {}, getElementById: id => id === 'print-tag' ? button : app},
+  location: new URL('https://market.example/price-tag.html?' + params),
+  URL, URLSearchParams, WEPKitComponents: kit, WESTEND_BRANDS: {STIHL: {id: 'STIHL', dataRoot: 'brands/stihl/data/'}},
+  fetch: async path => {
+   const csv = files[path.split('/').pop()];
+   return csv === undefined ? {ok: false, status: 404} : {ok: true, text: async () => csv};
+  }
+ };
+ sandbox.window = sandbox;
+ for (const file of ['build-buy-tools', 'price-tag']) {
+  vm.runInNewContext(readFileSync('universal/' + file + '.js', 'utf8'), sandbox);
+ }
+ return ready;
+}
+
+test('BRA 280 uses the published two-battery kit and shades its exact parts', async () => {
+ const tables = ['products', 'packages', 'batteries', 'chargers', 'compatibility-runtime'];
+ const files = Object.fromEntries(tables.map(name => [name + '.csv', readFileSync('brands/stihl/data/' + name + '.csv', 'utf8')]));
+ const html = await render('BA11 011 5921 US', 'BA110115951US', files);
+ assert.match(html, /Tool only<\/h2><div class="price-values"><strong>\$649\.99/);
+ assert.match(html, /Package<\/h2><div class="price-values"><strong>\$999\.99/);
+ assert.match(html, /2 × AP 300 S · 1 × AL301/);
+ assert.match(html, /<th scope="col">Battery<\/th><th scope="col">Run time<small>per battery<\/small><\/th>[^]*?AL301<small>[^]*?AL501<small>[^]*?AL301-4<small>[^]*?AL1602<small>[^]*?Cost to<small>charge<\/small><\/th><th scope="col">Price/);
+ assert.doesNotMatch(html.match(/<thead>[^]*?<\/thead>/)[0], /class="included"|Charg(?:e|er) #/);
+ assert.match(html, /<tr class="included"><th scope="row">AP 300 S<\/th><td>10–25<\/td><td class="included">80<\/td>[^]*?\$0\.12/);
+ const rows = [...html.matchAll(/<th scope="row">[^<]+<\/th><td>(\d+)/g)].map(match => Number(match[1]));
+ assert.deepEqual(rows, [7, 8, 10, 10, 11, 13, 13]);
+ assert.doesNotMatch(html, /IN PACKAGE/);
+});
+
+test('no-kit tools use the latest recommendation and quantity, even after slot 10', async () => {
+ const files = {
+  'products.csv': 'SKU,Model,BrandID,PowerType,ProductType,MSRP,Active\nTOOL,Test,STIHL,Battery,Tool,300,T',
+  'compatibility-runtime.csv': 'ToolSKU,RecommendedBatteryID1,RecommendedBatteryQty1,RecommendedChargerID1,BatteryID11,RunTimeMin11,RunTimeMax11,ChargerID1\nTOOL,AP 300.0 P,2,AL 301,AP 300.0 P,13,33,AL301',
+  'batteries.csv': 'SKU,BatteryID,Model,MSRP,Wh,Active,ChargerID1,Charger1 100%\nB,AP300P,AP 300.0 P,100,300,T,AL301,90\nOLD,AP 300.0 P,Old Battery,1,20,F,AL301,20',
+  'chargers.csv': 'SKU,ChargerID,MSRP,Active\nC,AL301,50,T'
+ };
+ const html = await render('TOOL', 'TOOL', files);
+ assert.match(html, /Package<\/h2><div class="price-values"><strong>\$550\.00/);
+ assert.match(html, /2 × AP 300\.0 P · 1 × AL301/);
+ assert.match(html, /13–33<\/td><td class="included">90<\/td><td>\$0\.12/);
+ assert.doesNotMatch(html, /Old Battery/);
+
+ files['batteries.csv'] = 'SKU,BatteryID,Model,MSRP,Wh,Active,SalePrice\nB,AP300P,AP 300.0 P,100,300,T,90';
+ const sale = await render('TOOL', 'TOOL', files);
+ assert.match(sale, /<h2>Package<\/h2><div class="price-values on-sale"><strong>\$530\.00<\/strong><span class="price-msrp">MSRP <del>\$550\.00<\/del>/);
+
+ files['chargers.csv'] = 'SKU,ChargerID,MSRP,Active\nC,AL501,50,T';
+ assert.match(await render('TOOL', 'TOOL', files), /Package<\/h2><div class="price-values"><strong>Confirm price/);
+});
+
+test('direct tag links for gas equipment stay outside the battery rollout', async () => {
+ const products = 'SKU,Model,BrandID,PowerType,ProductType,MSRP,Active\nGAS,Gas Tool,STIHL,Gas,Tool,489.99,T';
+ assert.equal(await render('GAS', null, {'products.csv': products}), 'Showroom price tags are available for battery tools.');
+});
+
+test('active sales show red-price markup with MSRP and expired or rebate-only offers omit it', async () => {
+ const headings = 'SKU,Model,BrandID,PowerType,ProductType,MSRP,Active,SalePrice,SaleStartDate,SaleEndDate,RebateToCustomer';
+ const row = 'TOOL,Test,STIHL,Battery,Tool,489.99,T';
+ const active = await render('TOOL', null, {'products.csv': headings + '\n' + row + ',449.99,2020-01-01,2099-01-01,50'});
+ assert.match(active, /class="price-values on-sale"><strong>\$449\.99<\/strong><span class="price-msrp">MSRP <del>\$489\.99<\/del>/);
+ const expired = await render('TOOL', null, {'products.csv': headings + '\n' + row + ',449.99,2000-01-01,2000-12-31,'});
+ assert.match(expired, /class="price-values"><strong>\$489\.99/);
+ const rebate = await render('TOOL', null, {'products.csv': headings + '\n' + row + ',,,,10'});
+ assert.match(rebate, /class="price-values"><strong>\$479\.99/);
+ for (const html of [expired, rebate]) assert.doesNotMatch(html, /on-sale|<del>/);
+});
