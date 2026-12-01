@@ -13,6 +13,7 @@
  const catalogPrice = row => ({amount: Kit.current(row), msrp: Kit.amount(row.MSRP), onSale: Kit.activeSale(row) !== null});
  const isKit = row => /kit|package/i.test(clean(row?.ProductType));
  const isBattery = row => /battery/i.test(clean(row?.PowerType));
+ const isGas = row => /\b(?:gas|gasoline|petrol)\b/i.test(clean(row?.PowerType));
  const componentName = row => clean(row.Model || row.BatteryID || row.ChargerID || row.ChargerName || row.Description);
  const kitFields = {Battery: 'batteries', Charger: 'chargers', Attachment: 'attachments', Accessory: 'accessories', Part: 'parts'};
  const enabled = row => !clean(row.Active) || /^(T|TRUE|YES|Y|1|X)$/i.test(clean(row.Active));
@@ -183,6 +184,83 @@
    '<footer><span>Prices before tax</span><span>westendpower.com</span></footer>';
  }
 
+ function modelQr(product, profile, makeQr) {
+  const url = new URL('https://westendpower.github.io/westendpower-marketplace/product.html');
+  url.search = new URLSearchParams({brand: profile.id, sku: product.SKU, view: 'specs'});
+  let svg = '';
+  if (makeQr) {
+   const qr = makeQr(0, 'M');
+   qr.addData(url.href);
+   qr.make();
+   svg = qr.createSvgTag({cellSize: 1, margin: 4, scalable: true});
+  }
+  return '<a class="gas-model-qr" href="' + esc(url.href) + '" target="_blank" rel="noopener">' +
+   (svg ? '<span aria-hidden="true">' + svg + '</span>' : '') + 'Model details</a>';
+ }
+
+ function gasTag(product, profile, makeQr) {
+  const description = clean(product.Description) || clean(product.Model) || product.SKU;
+  const prefix = [profile.name, profile.id].find(brand => description.toUpperCase().startsWith(brand.toUpperCase() + ' '));
+  const title = prefix ? description.slice(prefix.length).trim() : description;
+  const image = safeImage(product.ImageURL);
+  const sale = Kit.activeSale(product), msrp = Kit.amount(product.MSRP);
+  const specs = Array.from({length: 20}, (_, i) => i + 1).flatMap(i => {
+   const label = clean(product['SpecLabel' + i]), value = clean(product['SpecValue' + i]);
+   return label && value ? ['<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>'] : [];
+  }).slice(0, 6);
+  return '<header class="store"><span>WEST END POWER EQUIPMENT</span><small>NEW MILFORD / DANBURY</small>' + modelQr(product, profile, makeQr) + '</header>' +
+   '<section class="product gas-product"><div><span class="brand">' + esc(profile.name) + '</span><h1>' + esc(title) +
+   '</h1><p>SKU ' + esc(product.SKU) + '</p></div></section>' +
+   '<div class="gas-details"><div class="gas-photo">' +
+   (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
+   '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
+   priceBox('Unit price', {amount: sale ?? msrp, msrp, onSale: sale !== null}, ['Before tax and any applicable setup or freight']) +
+   (specs.length ? '<dl aria-label="Equipment specifications">' + specs.join('') + '</dl>' : '') + '</div></div>' +
+   '<section class="gas-payments" id="showroom-payments" aria-live="polite"><h2>Payment options</h2><p>Checking current out-the-door prices…</p></section>' +
+   '<footer><span>West End Power Equipment</span><span>westendpower.com</span></footer>';
+ }
+
+ function paymentMarkup(product, params, offers) {
+  const url = new URL('product-options.html', location.href);
+  url.search = new URLSearchParams({brand: params.get('brand'), sku: product.SKU, quantity: '1'});
+  if (params.get('unit')) url.searchParams.set('unit', params.get('unit'));
+  else if (offers.inventoryId) url.searchParams.set('inventoryId', offers.inventoryId);
+  else if (offers.inventoryId === '') url.searchParams.set('stockChoice', 'orderable');
+  url.hash = 'wep-open-payment-options';
+  const {cash, credit, finance} = offers;
+  const quoteNote = offers.error || (offers.inventoryId ? 'In-stock unit' : 'Orderable unit');
+  const complete = '<span class="gas-payment-caption">Out-the-door price</span>';
+  const card = (method, label, value, details) => '<a class="gas-payment-card gas-payment-' + method + '" href="' + esc(url.href) +
+   '" target="_blank" rel="noopener"><h3>' + esc(label) + '</h3>' +
+   (value ? '<strong>' + value + '</strong>' : '') + details +
+   '<span class="gas-payment-link" aria-hidden="true">Open Build &amp; Buy ↗</span></a>';
+  const cardTotal = quote => quote ? format.format(quote.total) : '';
+  const retry = '<span class="gas-payment-caption">Confirm with store</span>';
+  const methodCards = card('cash', 'Cash / Bank Check', cardTotal(cash), cash ? complete : retry) +
+   card('credit', 'Credit Card', cardTotal(credit), credit ? complete : retry);
+  let financeCard = card('finance', 'Financing', '', offers.financeUnavailable
+   ? '<span class="gas-payment-caption">No eligible offer currently listed</span>' : retry);
+  let financingTerms = '';
+  if (finance) {
+   const {quote, plan} = finance, program = plan.program;
+   const expiration = window.WestEndPayments.programExpirationLabel(program).replace(/^Expires /, 'Ends ');
+   financeCard = '<a class="gas-payment-card gas-payment-finance" href="' + esc(url.href) +
+    '" target="_blank" rel="noopener" title="Review financing in Build &amp; Buy"><h3>' +
+    Number(program.APR).toFixed(2) + '% APR · ' + Number(program.TermMonths) + ' months<sup>*</sup></h3><strong>' +
+    format.format(plan.monthlyPayment) + '<small> / month est.</small></strong>' +
+    (expiration ? '<span>' + esc(expiration) + '</span>' : '') + '</a>';
+   const lender = clean(program.Lender);
+   const amounts = ['Financing out the door ' + format.format(quote.total), format.format(plan.requiredDown) + ' down'];
+   if (plan.applicationFee) amounts.push(format.format(plan.applicationFee) + ' fee financed');
+   const terms = [program.Disclaimer, program.Disclosure, program.Requirements, program.Terms].map(clean).filter(Boolean);
+   financingTerms = '<p class="gas-payment-note">* ' + esc([amounts.join(' · ') + '.', lender ? lender.replace(/\.$/, '') + '.' : '', 'Subject to credit approval.',
+    /^(F|FALSE|NO|N|0)$/i.test(clean(program.RebateCompatible)) ? 'Financing is in lieu of customer rebates.' : '', ...new Set(terms)].filter(Boolean).join(' ')) + '</p>';
+  }
+  return '<h2>Payment options</h2><p>One unit · Pickup in New Milford' +
+   (offers.error ? '</p><p>' + esc(quoteNote) : ' · ' + esc(quoteNote)) + '</p>' +
+   '<div class="gas-payment-grid">' + methodCards + financeCard + '</div>' + financingTerms;
+ }
+
  async function init() {
   const app = document.getElementById('showroom-tag');
   const print = document.getElementById('print-tag');
@@ -193,19 +271,39 @@
    const products = (await loadTable(brand.dataRoot, 'products', true)).filter(Kit.active);
    const product = products.find(row => key(row.SKU) === key(params.get('sku')));
    if (!product) throw Error('This unit is unavailable in the published catalog.');
-   if (!isBattery(product)) throw Error('Showroom price tags are available for battery tools.');
-   const versions = tools.versions(products, product);
-   const selected = versions.find(row => key(row.SKU) === key(params.get('selected'))) || product;
-   const names = {packages: 'packages', runtime: 'compatibility-runtime', requirements: 'battery-requirements',
-    ...Object.fromEntries(Object.values(kitFields).map(table => [table, table]))};
-   const catalog = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([field, name]) =>
-    [field, await loadTable(brand.dataRoot, name)])));
-   for (const field of Object.values(kitFields)) catalog[field] = catalog[field].filter(row => Kit.visible(row));
+   if (!isBattery(product) && !isGas(product)) throw Error('Showroom price tags are available for battery and gas tools.');
    app.dataset.brand = brand.id;
-   app.innerHTML = renderTag(product, selected, versions, catalog);
+   if (isGas(product)) {
+    app.classList.add('gas-sheet');
+    const qr = await import('./vendor/qrcode-generator.js').catch(() => null);
+    app.innerHTML = gasTag(product, brand, qr?.default);
+   } else {
+    const versions = tools.versions(products, product);
+    const selected = versions.find(row => key(row.SKU) === key(params.get('selected'))) || product;
+    const names = {packages: 'packages', runtime: 'compatibility-runtime', requirements: 'battery-requirements',
+     ...Object.fromEntries(Object.values(kitFields).map(table => [table, table]))};
+    const catalog = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([field, name]) =>
+     [field, await loadTable(brand.dataRoot, name)])));
+    for (const field of Object.values(kitFields)) catalog[field] = catalog[field].filter(row => Kit.visible(row));
+    app.innerHTML = renderTag(product, selected, versions, catalog);
+   }
    const photo = app.querySelector('img');
-   if (photo?.complete && !photo.naturalWidth) photo.remove();
-   else photo?.addEventListener('error', event => event.currentTarget.remove(), {once: true});
+   const photoMissing = () => {
+    photo?.remove();
+    const placeholder = app.querySelector('.gas-no-photo');
+    if (placeholder) placeholder.hidden = false;
+   };
+   if (!photo || (photo.complete && !photo.naturalWidth)) photoMissing();
+   else photo.addEventListener('error', photoMissing, {once: true});
+   if (isGas(product)) {
+    const panel = app.querySelector('#showroom-payments');
+    const signal = AbortSignal.timeout(25000);
+    const timedOut = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
+    const offers = await Promise.race([window.WEPShowroomPayments.load(product, params, signal), timedOut]).catch(error => ({
+     error: error.name === 'TimeoutError' ? 'Current pricing took too long to confirm.' : error.message
+    }));
+    panel.innerHTML = paymentMarkup(product, params, offers);
+   }
    document.title = (clean(product.Model) || product.SKU) + ' | Showroom Price Tag';
    print.disabled = false;
    print.addEventListener('click', async () => {

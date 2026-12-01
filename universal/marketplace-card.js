@@ -28,8 +28,11 @@
   try{const url=new URL(clean(tool.marketplaceRow?.ProductURL||tool.productUrl||f.productUrl));if(['http:','https:'].includes(url.protocol))product=url.href;}catch{}
   const build=new URL(equipment?.buildUrl(f,context)||window.WestEndPackagePricing?.buildUrl(f,context)||paymentSelectionUrl(f));build.pathname=build.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');
   const viewSku=build.searchParams.get('sku')||v.sku||displaySku;
-  const showroomAction=battery
-   ? '<a href="price-tag.html?'+escape(new URLSearchParams({brand:f.brand,sku:displaySku||tool.sku||'',selected:viewSku}))+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
+  const gas=!component&&/\b(?:gas|gasoline|petrol)\b/i.test(f.power);
+  const tagParams=new URLSearchParams({brand:f.brand,sku:(gas?viewSku:displaySku)||tool.sku||'',selected:viewSku});
+  if(gas)for(const key of ['unit','inventoryId','stockChoice'])if(build.searchParams.has(key))tagParams.set(key,build.searchParams.get(key));
+  const showroomAction=battery||gas
+   ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
   const image=clean(tool.marketplaceRow?.ImageURL)||f.image;

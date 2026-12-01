@@ -50,9 +50,13 @@ test('package cards keep bare-tool identity, link the image, and share compact a
  assert.doesNotMatch(html,/Check Inventory|> Inventory<|View Details|wep-card-build|data-pp-build/);
  assert.match(html,/data-pp-add/);assert.match(html,/>Run Times</);
 });
-test('gas equipment retains its lower inventory action',()=>{
+test('gas cards open a price tag while diesel equipment retains inventory',()=>{
  const {window,f,c}=fixture();
  f.power='Gas';
+ const gas=window.WestEndMarketplaceCard.render(f,c);
+ assert.match(gas,/market-card-action-row"><a href="price-tag\.html/);
+ assert.match(gas,/sku=KIT/);
+ f.power='Diesel';
  const html=window.WestEndMarketplaceCard.render(f,c);
  assert.match(html,/market-card-action-row"><button[^>]+data-pp-inventory/);
  assert.doesNotMatch(html,/price-tag\.html/);

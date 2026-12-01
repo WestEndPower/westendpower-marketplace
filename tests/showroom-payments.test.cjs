@@ -1,0 +1,59 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const product = {SKU: '667540', BrandID: 'HONDA', AssemblyOption: 'T'};
+const source = fs.readFileSync('universal/price-tag-payments.js', 'utf8');
+
+function preview(stock = []) {
+ const calls = [];
+ const quote = (body, extra = {}) => ({
+  ok: true, paymentMethod: body.paymentMethod, fulfillment: body.fulfillment, issues: [], excludedFactoryFreight: [],
+  total: body.paymentMethod === 'cash' ? 3221.34 : 3306.42, stockPricingVersion: 1, lines: body.items, ...extra
+ });
+ const window = {WestEndPayments: {inventory: async () => stock}};
+ vm.runInNewContext(source, {
+  window,
+  fetch: async (url, options) => {
+   const body = JSON.parse(options.body);
+   calls.push(body);
+   const reply = (json, status = 200) => ({ok: status === 200, status, json: async () => json});
+   if (url.endsWith('/customer-finance-programs')) return reply({ok: true, programs: [
+    {ProgramID: 'longest', APR: 9, TermMonths: 48}, {ProgramID: 'short', APR: 5.99, TermMonths: 6},
+    {ProgramID: 'notEligible', APR: 5.99, TermMonths: 24}, {ProgramID: 'useMe', APR: 5.99, TermMonths: 12}
+   ]});
+   if (body.requests) return reply({ok: true, quotes: body.requests.map(r => ({
+    quote: r.paymentMethod === 'cash' ? quote(r) : quote(r, {excludedFactoryFreight: [{}]})
+   }))});
+   const id = body.financeProgramIds.HONDA;
+   if (id === 'notEligible') return reply({ok: false, error: 'Program not eligible'}, 400);
+   return reply(quote(body, {financePlans: [{brandId: 'HONDA', program: {ProgramID: id}, monthlyPayment: 288.86, requiredDown: 0, applicationFee: 50}]}));
+  }
+ });
+ return {load: window.WEPShowroomPayments.load, calls};
+}
+
+test('uses one-unit pickup quotes, omits incomplete totals, ranks APR before term', async () => {
+ const {load, calls} = preview();
+ const result = await load(product, new URLSearchParams('brand=HONDA&stockChoice=orderable'), new AbortController().signal);
+ assert.equal(result.cash.total, 3221.34);
+ assert.equal(result.credit, null);
+ assert.equal(result.finance.plan.program.ProgramID, 'useMe');
+ assert.equal(result.finance.quote.total, 3306.42);
+ assert.equal(result.finance.plan.monthlyPayment, 288.86);
+ assert.deepEqual(calls.filter(q => q.financeProgramIds).map(q => q.financeProgramIds.HONDA), ['notEligible', 'useMe']);
+ assert.equal(calls.find(c => c.requests).requests[0].items[0].quantity, 1);
+ assert.equal(calls.find(c => c.requests).requests[0].fulfillment, 'NEW_MILFORD');
+});
+
+test('quotes the exact chosen unit or reports stale stock without quoting another unit', async () => {
+ const {load, calls} = preview([{selectionId: 'unit-A', unitRef: 'A'}, {selectionId: 'unit-B', unitRef: 'B'}]);
+ const signal = new AbortController().signal;
+ await assert.rejects(load(product, new URLSearchParams('unit=C'), signal), /no longer available/);
+ assert.equal(calls.length, 0);
+ const result = await load(product, new URLSearchParams('unit=B'), signal);
+ assert.equal(result.inventoryId, 'unit-B');
+ assert.equal(calls.find(c => c.requests).requests[0].items[0].inventoryId, 'unit-B');
+});

@@ -1,0 +1,92 @@
+/* Read-only showroom previews using the same quote service as Build & Buy. */
+(function(root){
+ 'use strict';
+
+ const origin = 'https://westendpower-configurator-api.westendpower-nm.workers.dev';
+ const clean = value => String(value ?? '').trim();
+ const isAmount = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+ const skuKey = value => clean(value).replace(/[^a-z0-9]/gi, '').toUpperCase();
+ const pickup = 'NEW_MILFORD';
+
+ async function request(path, body, signal) {
+  const response = await fetch(origin + path, {
+   method: 'POST',
+   headers: {'Content-Type': 'application/json'},
+   body: JSON.stringify(body),
+   signal
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.ok !== true) {
+   const error = Error(result?.error || 'Payment pricing could not be confirmed.');
+   error.status = response.status;
+   throw error;
+  }
+  return result;
+ }
+
+ async function stockSource(brandId, sku, params) {
+  if (params.get('stockChoice') === 'orderable' || params.get('inventoryId') === '') return '';
+  // A tag for a selected in-stock unit must never substitute another unit's quote.
+  const choices = await root.WestEndPayments.inventory(brandId, sku);
+  const unit = params.get('unit');
+  const exact = params.get('inventoryId');
+  if (!unit && !exact) return clean(choices[0]?.selectionId);
+  const match = choices.find(row => unit ? clean(row.unitRef) === unit : clean(row.selectionId) === exact);
+  if (!match) throw Error('The selected unit is no longer available. Check stock in Build & Buy.');
+  return clean(match.selectionId);
+ }
+
+ function confirmed(quote, method, item) {
+  const line = quote?.lines?.[0];
+  return quote?.ok === true && quote.paymentMethod === method && quote.fulfillment === pickup &&
+   isAmount(quote.total) && Array.isArray(quote.issues) && !quote.issues.length &&
+   !quote.excludedFactoryFreight?.length && quote.lines?.length === 1 &&
+   skuKey(line?.sku) === skuKey(item.sku) && clean(line?.brandId).toUpperCase() === item.brandId &&
+   Number(line?.quantity) === 1 && clean(line?.inventoryId) === item.inventoryId &&
+   (!item.inventoryId || quote.stockPricingVersion === 1);
+ }
+
+ function orderPrograms(programs) {
+  const valid = (programs || []).filter(p => clean(p.ProgramID) && clean(p.APR) &&
+   Number.isFinite(Number(p.APR)) && Number(p.APR) >= 0 && Number.isInteger(Number(p.TermMonths)) && Number(p.TermMonths) > 0);
+  return valid.sort((a, b) => Number(a.APR) - Number(b.APR) || Number(b.TermMonths) - Number(a.TermMonths));
+ }
+
+ async function load(product, params, signal) {
+  const sku = clean(product.SKU), brandId = clean(product.BrandID || params.get('brand')).toUpperCase();
+  const inventoryId = await stockSource(brandId, sku, params);
+  const item = {brandId, sku, inventoryId, quantity: 1, type: 'tool', setupSelected: clean(product.AssemblyOption).toUpperCase() === 'F'};
+  const body = (paymentMethod, financeProgramIds = {}) => ({items: [item], paymentMethod, fulfillment: pickup, zip: '', financeProgramIds});
+  const cashCredit = async () => {
+   const methods = ['cash', 'credit'];
+   const result = await request('/marketplace-quote', {quoteBatchVersion: 1, requests: methods.map(method => body(method))}, signal);
+   return Object.fromEntries(methods.map((method, i) => {
+    const quote = result.quotes?.[i]?.quote;
+    return [method, confirmed(quote, method, item) ? quote : null];
+   }));
+  };
+  const financing = async () => {
+   const data = await request('/customer-finance-programs', {brandId, sku, inventoryId, quantity: 1,
+    ...(inventoryId ? {inventorySelectionRequired: true} : {})}, signal);
+   for (const program of orderPrograms(data.programs)) {
+    try {
+     const quote = await request('/marketplace-quote', body('finance', {[brandId]: clean(program.ProgramID)}), signal);
+     if (!confirmed(quote, 'finance', item)) continue;
+     const plan = quote.financePlans?.find(plan => clean(plan.brandId).toUpperCase() === brandId &&
+      clean(plan.program?.ProgramID) === clean(program.ProgramID));
+     if (plan && isAmount(plan.monthlyPayment) && isAmount(plan.requiredDown) && isAmount(plan.applicationFee)) return {quote, plan};
+    } catch (error) {
+     if (error.status !== 400 || !/not eligible|financed amount.*limits|requires full payment upfront/i.test(error.message)) throw error;
+    }
+   }
+   return null;
+  };
+  const [totals, finance] = await Promise.allSettled([cashCredit(), financing()]);
+  return {
+   cash: totals.value?.cash || null, credit: totals.value?.credit || null, finance: finance.value || null,
+   inventoryId, financeUnavailable: finance.status === 'fulfilled' && finance.value === null
+  };
+ }
+
+ root.WEPShowroomPayments = {load};
+})(window);

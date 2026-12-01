@@ -65,9 +65,9 @@ test('no-kit tools use the latest recommendation and quantity, even after slot 1
  assert.match(await render('TOOL', 'TOOL', files), /Package<\/h2><div class="price-values"><strong>Confirm price/);
 });
 
-test('direct tag links for gas equipment stay outside the battery rollout', async () => {
- const products = 'SKU,Model,BrandID,PowerType,ProductType,MSRP,Active\nGAS,Gas Tool,STIHL,Gas,Tool,489.99,T';
- assert.equal(await render('GAS', null, {'products.csv': products}), 'Showroom price tags are available for battery tools.');
+test('direct tag links for diesel stay outside the showroom rollout', async () => {
+ const products = 'SKU,Model,BrandID,PowerType,ProductType,MSRP,Active\nDIESEL,Diesel Tool,STIHL,Diesel,Tool,489.99,T';
+ assert.equal(await render('DIESEL', null, {'products.csv': products}), 'Showroom price tags are available for battery and gas tools.');
 });
 
 test('active sales show red-price markup with MSRP and expired or rebate-only offers omit it', async () => {
