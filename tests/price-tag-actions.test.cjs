@@ -2,6 +2,8 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 function fixture(){
  const window={WEPKitComponents:require('../universal/package-components.js')},document={querySelector(){return null},createElement(){return {}},head:{append(){}}};
+ let onChange;
+ document.addEventListener=(event,listener)=>{if(event==='change')onChange=listener;};
  const stored=new Map();const context={window,document,URL,URLSearchParams,Intl,CSS:{escape:x=>x},CustomEvent:class{constructor(name){this.type=name;}},localStorage:{getItem:k=>stored.get(k)||'[]',setItem:(k,v)=>stored.set(k,v)}};window.dispatchEvent=()=>{};
  vm.runInNewContext(fs.readFileSync('universal/package-pricing.js','utf8'),context);
  vm.runInNewContext(fs.readFileSync('universal/marketplace-card.js','utf8'),context);
@@ -10,7 +12,13 @@ function fixture(){
  const f={key:'blower',brand:'STIHL',model:'Blower',power:'Battery',variants:[tool,kit],specs:{Weight:'5 lb'}};
  let selected=kit;
  const c={selectedPriceVariant:()=>selected,selectedStock:()=>null,DATA:{batteries:[{SKU:'BAT',BatteryID:'AK30',MSRP:60},{SKU:'BAT2',BatteryID:'AK20',MSRP:50}],chargers:[{SKU:'CHG',ChargerID:'AL101',MSRP:40}],compatibility:[{ToolSKU:'TOOL',BatteryID1:'AK20'}],packages:[{ParentSKU:'KIT',BatterySKU1:'BAT',ChargerSKU1:'CHG'}]},currentPrice:r=>Number(r.MSRP),paymentSelectionUrl:()=>`https://dealer.example/payment-options.html?brand=STIHL&sku=${selected.sku}&quantity=1`,inventoryMarkup:()=>'',priceChoices:()=>[],pricePanel:()=>'',stockHeaderMarkup:()=>'',sawHeaderBars:()=>'',state:{compare:new Set()},promoInfo:()=>null,money:String,cardFinanceMarkup:()=>'',selectPackageVariant:(_,v)=>selected=v,refreshSelectedCard(){}};
- c.selectedPriceQuantity=()=>1;c.updateCartFloat=()=>{};c.track=()=>{};return {window,document,f,c,stored};
+ const pick=(kind,value)=>{
+  const target={dataset:{ppPicker:kind},value,closest(selector){
+   return selector==='[data-pp-picker]'?this:selector==='.wep-restored-card'?{dataset:{key:f.key}}:null;
+  }};
+  onChange({target});
+ };
+ c.selectedPriceQuantity=()=>1;c.updateCartFloat=()=>{};c.track=()=>{};return {window,document,f,c,stored,pick};
 }
 test('battery contents line always follows selected quantities and removed components',()=>{
  const {window,f,c}=fixture(),api=window.WestEndPackagePricing;
@@ -33,20 +41,20 @@ test('one-battery kits and fixed stock retain a visible exact contents line',()=
  c.selectPackageVariant(f,f.variants[1]);c.DATA.packages=[];assert.match(api.inclusion(f,c),/See product details/);
  f.power='Gas';assert.equal(api.inclusion(f,c),'');
 });
-test('battery saw bar sizes replace the Includes row and update the SKU and price without resetting compatible energy selections',()=>{
- const {window,f,c,stored}=fixture(),api=window.WestEndPackagePricing;
+test('battery saw dropdowns update the bar SKU and price without resetting compatible energy selections',()=>{
+ const {window,f,c,stored,pick}=fixture(),api=window.WestEndPackagePricing;
  f.category='Chainsaws';
  f.variants=[14,16,18].map((size,i)=>({sku:'BAR'+size,description:'Saw w/'+size+'" Light',type:'Tool',price:100+10*i,msrp:100+10*i,marketplaceRow:{SortOrder:i,Active:'T'}}));
  c.DATA.packages=[];
  c.DATA.compatibility=f.variants.map(v=>({ToolSKU:v.sku,BatteryID1:'AK20',BatteryID2:'AK30',ChargerID1:'AL101',RecommendedBatteryID1:'AK30',RecommendedChargerID1:'AL101'}));
  c.selectPackageVariant(f,f.variants[0]);
  let html=window.WestEndMarketplaceCard.render(f,c);
- assert.match(html,/Bar Size:/);assert.doesNotMatch(html,/Includes: 1 battery/);
+ assert.match(html,/<strong>Bar Size<\/strong>/);assert.doesNotMatch(html,/Includes: 1 battery/);
  const host={dataset:{key:f.key}},click=(selector,dataset)=>api.handle({target:{closest(s){return s==='.wep-restored-card'?host:s===selector?{dataset,disabled:false}:null;}}});
- click('[data-pp-component]',{ppComponent:'battery',ppIndex:'0'});
- click('[data-pp-bar]',{ppBar:'BAR16'});
+ pick('ap','0');
+ pick('bar','BAR16');
  html=window.WestEndMarketplaceCard.render(f,c);
- assert.match(html,/data-pp-bar="BAR16" aria-pressed="true"/);
+ assert.match(html,/<option value="BAR16" selected>16″<\/option>/);
  assert.match(html,/\$110\.00/);assert.match(html,/\$200\.00/);
  assert.equal(c.selectedPriceVariant(f).sku,'BAR16');
  const builder=new URL(api.buildUrl(f,c));
@@ -56,6 +64,39 @@ test('battery saw bar sizes replace the Includes row and update the SKU and pric
  assert.equal(new URL(tag,builder).searchParams.get('cardOptions'),builder.searchParams.get('cardOptions'));
  click('[data-pp-add]',{});
  assert.deepEqual(JSON.parse(stored.get('wepCart')).map(item=>item.sku),['BAR16','BAT2','CHG']);
+});
+test('MSA 220 C-B shows the published Pro AP batteries even when compatibility uses the .0 ID form',()=>{
+ const {parse}=require('../scripts/marketplace-sync.cjs');
+ const read=name=>parse(fs.readFileSync('brands/stihl/data/'+name+'.csv','utf8')).rows;
+ const {window,f,c,pick}=fixture(),api=window.WestEndPackagePricing;
+ f.category='Chainsaws';f.model='MSA 220 C-B';
+ f.variants=read('products').filter(row=>/^MA03 200 001[456]$/.test(row.SKU)).map(row=>({
+  sku:row.SKU,description:row.Description,model:row.Model,type:row.ProductType,price:Number(row.MSRP),
+  msrp:Number(row.MSRP),marketplaceRow:row
+ }));
+ c.DATA.batteries=read('batteries');c.DATA.chargers=read('chargers');
+ c.DATA.compatibility=read('compatibility-runtime');c.DATA.packages=[];
+ c.selectPackageVariant(f,f.variants[0]);
+ api.render(f,c);
+ const picker=(markup,kind)=>markup.match(new RegExp('data-pp-picker="'+kind+'"[^]*?<\\/select>'))[0];
+ for(const sku of ['MA03 200 0015','MA03 200 0014','MA03 200 0016']){
+  pick('bar',sku);
+  const html=api.render(f,c);
+  const labels=[...picker(html,'allpro').matchAll(/<option[^>]*>([^<]+)<\/option>/g)].map(match=>match[1]).sort();
+  assert.deepEqual(labels,['Select','AP100.0P','AP200.0P','AP30.1','AP300.0P','AP300.0PC'].sort(),sku);
+ }
+ const first=api.render(f,c);
+ const ap=picker(first,'ap').match(/<option value="(\d+)" selected>AP300S/)[1];
+ const pro=picker(first,'allpro').match(/<option value="(\d+)">AP30\.1/)[1];
+ pick('allpro',pro);
+ const updated=api.render(f,c);
+ assert.doesNotMatch(picker(updated,'ap'),/ selected>/);
+ assert.match(picker(updated,'allpro'),/ selected>AP30\.1/);
+ assert.deepEqual(JSON.parse(new URL(api.buildUrl(f,c)).searchParams.get('cardOptions')).filter(p=>p.type==='battery'),[
+  {type:'battery',sku:'4850 400 6591',quantity:1}
+ ]);
+ pick('ap',ap);
+ assert.doesNotMatch(picker(api.render(f,c),'allpro'),/ selected>/);
 });
 test('compact image rebate follows the exact selected factory SKU rather than the bare identity',()=>{
  const {window,f,c}=fixture();f.brand='YANMAR';f.category='Compact Tractors';f.power='Diesel';
@@ -197,10 +238,10 @@ test('battery series tabs show one family at a time and preserve package selecti
  const {window,f,c}=fixture(),api=window.WestEndPackagePricing;
  c.DATA.batteries=[{SKU:'BAT',BatteryID:'AP300S',MSRP:60},{SKU:'PRO',BatteryID:'AP20.1',MSRP:70},{SKU:'PRO2',BatteryID:'AP100.0P',MSRP:80}];
  c.DATA.compatibility=[{ToolSKU:'TOOL',BatteryID1:'AP300S',BatteryID2:'AP20.1',BatteryID3:'AP100.0P'}];
- let html=api.render(f,c);assert.match(html,/>AP Series<\/button>/);assert.match(html,/>Pro AP Series<\/button>/);assert.match(html,/>AP300S<\/button>/);assert.doesNotMatch(html,/>20\.1<\/button>/);
+ let html=api.render(f,c);assert.match(html,/>AP Series<\/button>/);assert.match(html,/>Pro AP Series<\/button>/);assert.match(html,/>AP300S<\/button>/);assert.doesNotMatch(html,/>AP20\.1<\/button>/);
  c.refreshSelectedCard=()=>{html=api.render(f,c);};const before=c.selectedPriceVariant(f).sku;
  api.handle({target:{closest:s=>s==='.wep-restored-card'?{dataset:{key:f.key}}:s==='[data-pp-series]'?{dataset:{ppSeries:'PRO AP Series'}}:null}});
- assert.equal(c.selectedPriceVariant(f).sku,before);assert.match(html,/>20\.1<\/button>/);assert.match(html,/>100\.0P<\/button>/);assert.doesNotMatch(html,/>AP300S<\/button>/);assert.match(html,/pp-energy-heading">Chargers/);
+ assert.equal(c.selectedPriceVariant(f).sku,before);assert.match(html,/>AP20\.1<\/button>/);assert.match(html,/>AP100\.0P<\/button>/);assert.doesNotMatch(html,/>AP300S<\/button>/);assert.match(html,/pp-energy-heading">Chargers/);
 });
 
 test('BGA86 retains its published AP300S kit when the unit feed has no battery record',()=>{

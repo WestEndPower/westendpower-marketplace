@@ -62,8 +62,8 @@
     '<div class="market-card-action-row">'+showroomAction+'<label class="market-compare-detail" title="Compare this product"><input type="checkbox" data-compare="'+escape(f.key)+'" '+(state.compare.has(f.key)?'checked':'')+'> <span>Compare</span></label>'+
     (battery?'<a href="'+escape(runtime.href)+'" title="View run and charge times" data-wep-runtime-brand="'+escape(f.brand)+'" data-wep-runtime-sku="'+escape(tool.sku)+'">Run Times</a>':'')+
     (component?'<button type="button" data-component-add="'+escape(f.key)+'" aria-label="Add selected component to cart">🛒 Add</button>':equipment?.actions(f,context)||window.WestEndPackagePricing?.actions(f,context)||'')+
-    '</div><span class="pp-cart-status" role="status" aria-live="polite"></span>'+(component?'':cardFinanceMarkup(f,build.href))+
-   '</section></div></article>';
+    '</div><div class="market-card-after-actions"><span class="pp-cart-status" role="status" aria-live="polite"></span>'+
+    (component?'':cardFinanceMarkup(f,build.href))+'</div></section></div></article>';
  }
  window.WestEndMarketplaceCard={render,expiration};
 })();

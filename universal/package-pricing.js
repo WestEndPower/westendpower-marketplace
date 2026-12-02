@@ -2,6 +2,7 @@
 (() => {
  'use strict';
  const clean=v=>String(v??'').trim(),key=v=>clean(v).replace(/\s+/g,'').toUpperCase();
+ const batteryKey=v=>key(v).replace(/^(AP\d+)\.0(PC?)$/,'$1$2');
  const esc=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const yes=v=>/^(T|TRUE|YES|Y|1|X)$/i.test(clean(v));
  const usable=r=>(!clean(r.Active)||yes(r.Active))&&clean(r.SKU)&&! /^(STOP|REFERENCE_ONLY|0000 000 0000)$/i.test(clean(r.SKU));
@@ -23,11 +24,16 @@
   return invalid?null:result;
  }
  function options(rows,type,compat,packages){
-  const ids=new Set();for(const r of compat)for(let i=1;i<=30;i++)if(clean(r[type+'ID'+i]))ids.add(key(r[type+'ID'+i]));
+  const matchKey=type==='Battery'?batteryKey:key;
+  const ids=new Set();for(const r of compat)for(let i=1;i<=30;i++)if(clean(r[type+'ID'+i]))ids.add(matchKey(r[type+'ID'+i]));
   const values=new Map(),insert=parts=>{if(parts?.length)values.set(signature(parts),parts);};
-  for(const row of rows.filter(usable)){const explicit=ids.has(key(row.SKU));const preferred=clean(row[type+'ID'])||!rows.some(other=>usable(other)&&clean(other[type+'ID'])&&key(other[type+'ID'])===key(row.Model));if(explicit||(preferred&&[row[type+'ID'],row.Model].some(v=>key(v)&&ids.has(key(v)))))insert([{row,qty:1}]);}
+  for(const row of rows.filter(usable)){
+   const explicit=ids.has(matchKey(row.SKU));
+   const preferred=clean(row[type+'ID'])||!rows.some(other=>usable(other)&&clean(other[type+'ID'])&&matchKey(other[type+'ID'])===matchKey(row.Model));
+   if(explicit||(preferred&&[row[type+'ID'],row.Model].some(v=>ids.has(matchKey(v)))))insert([{row,qty:1}]);
+  }
   for(const p of packages){const parts=p[type.toLowerCase()];insert(parts);for(const part of parts)insert([{row:part.row,qty:1}]);}
-  for(const r of compat){const id=key(r['Recommended'+type+'ID1']),amount=qty(r['Recommended'+type+'Qty1']);const row=rows.find(x=>usable(x)&&[x.SKU,x[type+'ID'],x.Model].some(v=>key(v)&&key(v)===id));if(row&&amount)insert([{row,qty:amount}]);}
+  for(const r of compat){const id=matchKey(r['Recommended'+type+'ID1']),amount=qty(r['Recommended'+type+'Qty1']);const row=id&&rows.find(x=>usable(x)&&[x.SKU,x[type+'ID'],x.Model].some(v=>matchKey(v)===id));if(row&&amount)insert([{row,qty:amount}]);}
   return [...values.values()].sort((a,b)=>a[0].row[type+'ID']?.localeCompare(b[0].row[type+'ID']||'',undefined,{numeric:true})||signature(a).localeCompare(signature(b)));
  }
  function barChoices(f){
@@ -74,13 +80,14 @@
   packages.sort((a,b)=>a.variant.price-b.variant.price);
   const batteryOptions=options(batteries,'Battery',compat,packages),chargerOptions=options(chargers,'Charger',compat,packages);
   if(!batteryOptions.length&&!chargerOptions.length&&!bars.length)return null;
-  const recommended=(type,rows,choices)=>{
-   const r=compat[0]||{},id=key(r['Recommended'+type+'ID1']),amount=qty(r['Recommended'+type+'Qty1']);
-   return choices.find(parts=>parts.length===1&&parts[0].qty===amount&&[parts[0].row.SKU,parts[0].row[type+'ID'],parts[0].row.Model].some(v=>key(v)&&key(v)===id))||[];
+  const recommended=(type,choices)=>{
+   const matchKey=type==='Battery'?batteryKey:key;
+   const r=compat[0]||{},id=matchKey(r['Recommended'+type+'ID1']),amount=qty(r['Recommended'+type+'Qty1']);
+   return (id&&choices.find(parts=>parts.length===1&&parts[0].qty===amount&&[parts[0].row.SKU,parts[0].row[type+'ID'],parts[0].row.Model].some(v=>matchKey(v)===id)))||[];
   };
   const complete=packages.filter(p=>p.battery.length&&p.charger.length);
   const promotional=complete.find(p=>c.promoInfo(p.variant)?.savings>0),cheapest=promotional||complete[0];
-  const m={tool,bars,packages,batteryOptions,chargerOptions,source,defaultPackage:cheapest,defaultBattery:cheapest?.battery||recommended('Battery',batteries,batteryOptions),defaultCharger:cheapest?.charger||recommended('Charger',chargers,chargerOptions)};
+  const m={tool,bars,packages,batteryOptions,chargerOptions,source,defaultPackage:cheapest,defaultBattery:cheapest?.battery||recommended('Battery',batteryOptions),defaultCharger:cheapest?.charger||recommended('Charger',chargerOptions)};
   models.set(cacheKey,m);return m;
  }
  function state(f,m){
@@ -105,11 +112,19 @@
   if(!battery.length)return true;
   return parts.every(p=>battery.every(b=>{const ids=Object.keys(b.row).filter(h=>/^ChargerID\d+$/.test(h)).map(h=>key(b.row[h])).filter(Boolean);return !ids.length||[p.row.ChargerID,p.row.Model,p.row.SKU].some(v=>ids.includes(key(v)));}));
  }
+ function componentLabel(parts,type,group){
+  return parts.map(p=>{
+   if(!Kit)return optionName([p],type);
+   const name=Kit.shortName(p.row,group);
+   return group==='PRO AP Series'?'AP'+name.replace(/\s+/g,''):name;
+  }).join(' + ');
+ }
  function row(f,m,s,type){
   const field=type.toLowerCase(),choices=m[field+'Options'],selected=s[field];
   const groups=new Map(),seen=new Set(),identity=parts=>parts.map(p=>key(p.row.SKU)).sort().join('|');
   choices.forEach((parts,i)=>{const id=identity(parts);if(seen.has(id))return;seen.add(id);const group=type==='Battery'?(Kit?Kit.batteryGroup(parts[0].row,f.brand):'Batteries'):'Chargers';if(!groups.has(group))groups.set(group,[]);
-   const active=id===identity(selected),disabled=type==='Charger'&&!compatibleCharger(parts,s.battery),label=parts.map(p=>Kit?Kit.shortName(p.row,group):optionName([p],type)).join(' + ');
+   const active=id===identity(selected),disabled=type==='Charger'&&!compatibleCharger(parts,s.battery);
+   const label=componentLabel(parts,type,group);
    groups.get(group).push('<button type="button" data-pp-component="'+field+'" data-pp-index="'+i+'" aria-pressed="'+active+'" '+(disabled?'disabled ':'')+'title="'+esc((active?'Click to remove ':'Select ')+optionName(parts,type))+'">'+esc(label)+'</button>');
   });
   const order=['Batteries','AP / AR Series','PRO AP Series','82BD Series','CORE Series','Chargers'];
@@ -141,10 +156,27 @@
   const missing=!battery&&!charger?'Batteries and chargers sold separately':!battery?'Batteries sold separately':!charger?'Charger sold separately':'';
   return '<small class="pp-package-contents pp-inclusion">'+esc((included.length?'Includes: '+included.join(' · '):'')+(included.length&&missing?' · ':'')+missing)+'</small>';
  }
- function barRow(m){
-  return '<div class="pp-package-contents pp-inclusion pp-bar-sizes" role="group" aria-label="Bar size"><strong>Bar Size:</strong>'+
-   m.bars.map(([size,variant])=>'<button type="button" data-pp-bar="'+esc(variant.sku)+'" aria-pressed="'+
-    (variant.sku===m.tool.sku)+'">'+size+'″</button>').join('')+'</div>';
+ function sawPickers(f,m,s){
+  const field=(label,id,entries,placeholder=true)=>{
+   const choices=entries.map(option=>'<option value="'+esc(option.value)+'"'+(option.selected?' selected':'')+
+    (option.disabled?' disabled':'')+'>'+esc(option.label)+'</option>').join('');
+   return '<label><strong>'+label+'</strong><select aria-label="'+label+'" data-pp-picker="'+id+'"'+(!entries.length?' disabled':'')+'>'+
+    (placeholder?'<option value="">Select</option>':'')+choices+'</select></label>';
+  };
+  const energy=(type,includePro=false)=>{
+   const battery=type==='Battery',selected=s[type.toLowerCase()];
+   return m[type.toLowerCase()+'Options'].flatMap((parts,i)=>{
+    if(parts.length!==1||parts[0].qty!==1)return [];
+    const group=battery?Kit?.batteryGroup(parts[0].row,f.brand):'Chargers';
+    if(battery&&(group==='PRO AP Series')!==includePro)return [];
+    return [{value:i,label:componentLabel(parts,type,group),selected:signature(parts)===signature(selected),
+     disabled:!battery&&!compatibleCharger(parts,s.battery)}];
+   });
+  };
+  const bars=m.bars.map(([size,variant])=>({value:variant.sku,label:size+'″',selected:variant.sku===m.tool.sku}));
+  return '<div class="pp-saw-pickers">'+field('AP Series','ap',energy('Battery'))+
+   field('AllPro','allpro',energy('Battery',true))+field('Chargers','charger',energy('Charger'))+
+   field('Bar Size','bar',bars,false)+'</div>';
  }
  function render(f,c){
   contexts.set(f.key,{f,c});const m=model(f,c);if(!m)return null;
@@ -154,7 +186,8 @@
    '<button class="pp-price-select" type="button" data-pp-select="tool" aria-pressed="'+(s.choice==='tool')+'"><span>'+esc(clean(f.brand)?clean(f.brand)+' Base Price:':'Base Price:')+'</span>'+prices(m.tool.msrp,m.tool.price)+'</button></div>'+
    '<div class="pp-box pp-package'+(s.choice==='package'?' pp-selected':'')+'" data-pp-box="package">'+
    '<button class="pp-price-select pp-package-total" type="button" data-pp-select="package" aria-pressed="'+(s.choice==='package')+'"><span>Package Price:</span>'+prices(pkg.regular,pkg.price)+'</button>'+
-   row(f,m,s,'Battery')+row(f,m,s,'Charger')+(m.bars.length?barRow(m):inclusion(f,c))+(pkg.error?'<small class="pp-package-contents">'+esc(pkg.error)+'</small>':'')+'</div>';
+   (m.bars.length?sawPickers(f,m,s):row(f,m,s,'Battery')+row(f,m,s,'Charger')+inclusion(f,c))+
+   (pkg.error?'<small class="pp-package-contents">'+esc(pkg.error)+'</small>':'')+'</div>';
  }
  function popup(message,opener){
   document.querySelector('.pp-dialog')?.remove();const dialog=document.createElement('dialog');dialog.className='pp-dialog';dialog.setAttribute('aria-label','Choose your purchase option');
@@ -215,26 +248,40 @@
   }).join('')+'</div><button type="button">Close</button>';
   document.body.append(dialog);dialog.querySelector('button').onclick=()=>dialog.close();dialog.addEventListener('close',()=>{dialog.remove();opener?.focus();},{once:true});dialog.showModal();return true;
  }
- function handle(event){
-  const host=event.target.closest('.wep-restored-card'),entry=host&&contexts.get(host.dataset.key);if(!entry)return false;
-  const {f,c}=entry,m=model(f,c),s=m&&state(f,m),component=event.target.closest('[data-pp-component]');
-  const bar=event.target.closest('[data-pp-bar]');
-  if(bar&&m?.bars.some(([,variant])=>variant.sku===bar.dataset.ppBar)){
-   const next=model(f,c,bar.dataset.ppBar);
-   if(!next||next.tool.sku===m.tool.sku)return true;
+ function handlePicker(event){
+  const picker=event.target.closest?.('[data-pp-picker]');
+  const host=picker?.closest('.wep-restored-card'),entry=host&&contexts.get(host.dataset.key);
+  if(!entry)return;
+  const {f,c}=entry,m=model(f,c);
+  if(!m?.bars.length)return;
+  const s=state(f,m),kind=picker.dataset.ppPicker;
+  let next=m;
+  if(kind==='bar'){
+   next=model(f,c,picker.value);
+   if(!next||next.tool.sku===m.tool.sku)return;
    const retain=(selected,choices,fallback)=>selected.length?(choices.find(parts=>signature(parts)===signature(selected))||fallback):[];
    s.barSku=next.tool.sku;
    s.battery=retain(s.battery,next.batteryOptions,next.defaultBattery);
    s.charger=retain(s.charger,next.chargerOptions,next.defaultCharger);
    if(!compatibleCharger(s.charger,s.battery))s.charger=compatibleCharger(next.defaultCharger,s.battery)?next.defaultCharger:[];
-   apply(f,next,s,c);
-   document.querySelector('.market-card[data-key="'+CSS.escape(f.key)+'"] [data-pp-bar="'+CSS.escape(s.barSku)+'"]')?.focus({preventScroll:true});
-   return true;
+  }else{
+   const field=kind==='charger'?'charger':'battery';
+   const parts=picker.value===''?[]:m[field+'Options'][Number(picker.value)];
+   if(!parts||parts.length>1||parts.some(part=>part.qty!==1)||(field==='charger'&&!compatibleCharger(parts,s.battery)))return;
+   s[field]=parts;
+   if(field==='battery'&&!compatibleCharger(s.charger,s.battery))s.charger=[];
+   s.choice='package';
   }
+  apply(f,next,s,c);
+  document.querySelector('.market-card[data-key="'+CSS.escape(f.key)+'"] [data-pp-picker="'+CSS.escape(kind)+'"]')?.focus({preventScroll:true});
+ }
+ function handle(event){
+  const host=event.target.closest('.wep-restored-card'),entry=host&&contexts.get(host.dataset.key);if(!entry)return false;
+  const {f,c}=entry,m=model(f,c),s=m&&state(f,m),component=event.target.closest('[data-pp-component]');
   const series=event.target.closest('[data-pp-series]');
   if(series&&m){s.batterySeries=series.dataset.ppSeries;c.refreshSelectedCard(f);return true;}
   let select=event.target.closest('[data-pp-select]');const box=event.target.closest('[data-pp-box]');
-  if(!select&&box&&!event.target.closest('button,a,.market-inventory-wrap'))select={dataset:{ppSelect:box.dataset.ppBox}};
+  if(!select&&box&&!event.target.closest('button,a,select,label,.market-inventory-wrap'))select={dataset:{ppSelect:box.dataset.ppBox}};
   if(component&&m){const field=component.dataset.ppComponent,parts=m[field+'Options'][Number(component.dataset.ppIndex)];if(!parts||component.disabled)return true;const same=parts.map(p=>key(p.row.SKU)).sort().join('|')===s[field].map(p=>key(p.row.SKU)).sort().join('|');s[field]=same?[]:parts;if(!same){const kit=m.packages.find(p=>p[field].length&&p[field].every(x=>parts.some(y=>key(y.row.SKU)===key(x.row.SKU)))&&(field==='battery'?signature(p.charger)===signature(s.charger):signature(p.battery)===signature(s.battery)));if(kit){s.battery=kit.battery;s.charger=kit.charger;}}if(field==='battery'&&!compatibleCharger(s.charger,s.battery))s.charger=[];s.choice='package';apply(f,m,s,c);document.querySelector('.market-card[data-key="'+CSS.escape(f.key)+'"] [data-pp-component="'+field+'"][data-pp-index="'+component.dataset.ppIndex+'"]')?.focus({preventScroll:true});return true;}
   if(select&&m){s.choice=s.choice===select.dataset.ppSelect?null:select.dataset.ppSelect;apply(f,m,s,c);return true;}
   const check=event.target.closest('[data-pp-inventory]');if(check)return showInventory(f,c,selectedInventoryItems(f,c,m,s),check);
@@ -260,5 +307,6 @@
   return '<div class="market-card-warranty">'+(url?'<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">':'<span>')+esc(text)+(url?'</a>':'</span>')+'</div>';
  }
  window.WestEndPackagePricing={showInventory,selectedInventoryItems,inclusion,render,actions,handle,warranty,tool,buildUrl};
+ if(typeof document!=='undefined')document.addEventListener?.('change',handlePicker);
 })();
 
