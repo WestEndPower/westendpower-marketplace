@@ -30,6 +30,8 @@
   const viewSku=build.searchParams.get('sku')||v.sku||displaySku;
   const gas=!component&&/\b(?:gas|gasoline|petrol)\b/i.test(f.power);
   const tagParams=new URLSearchParams({brand:f.brand,sku:(gas?viewSku:displaySku)||tool.sku||'',selected:viewSku});
+  const cardOptions=build.searchParams.get('cardOptions');
+  if(battery&&tool.chainsawBarTrial&&viewSku===displaySku&&cardOptions&&cardOptions!=='[]')tagParams.set('cardOptions',cardOptions);
   if(gas)for(const key of ['unit','inventoryId','stockChoice'])if(build.searchParams.has(key))tagParams.set(key,build.searchParams.get(key));
   const showroomAction=battery||gas
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'

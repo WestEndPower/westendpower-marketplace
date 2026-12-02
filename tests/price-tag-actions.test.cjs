@@ -33,6 +33,30 @@ test('one-battery kits and fixed stock retain a visible exact contents line',()=
  c.selectPackageVariant(f,f.variants[1]);c.DATA.packages=[];assert.match(api.inclusion(f,c),/See product details/);
  f.power='Gas';assert.equal(api.inclusion(f,c),'');
 });
+test('battery saw bar sizes replace the Includes row and update the SKU and price without resetting compatible energy selections',()=>{
+ const {window,f,c,stored}=fixture(),api=window.WestEndPackagePricing;
+ f.category='Chainsaws';
+ f.variants=[14,16,18].map((size,i)=>({sku:'BAR'+size,description:'Saw w/'+size+'" Light',type:'Tool',price:100+10*i,msrp:100+10*i,marketplaceRow:{SortOrder:i,Active:'T'}}));
+ c.DATA.packages=[];
+ c.DATA.compatibility=f.variants.map(v=>({ToolSKU:v.sku,BatteryID1:'AK20',BatteryID2:'AK30',ChargerID1:'AL101',RecommendedBatteryID1:'AK30',RecommendedChargerID1:'AL101'}));
+ c.selectPackageVariant(f,f.variants[0]);
+ let html=window.WestEndMarketplaceCard.render(f,c);
+ assert.match(html,/Bar Size:/);assert.doesNotMatch(html,/Includes: 1 battery/);
+ const host={dataset:{key:f.key}},click=(selector,dataset)=>api.handle({target:{closest(s){return s==='.wep-restored-card'?host:s===selector?{dataset,disabled:false}:null;}}});
+ click('[data-pp-component]',{ppComponent:'battery',ppIndex:'0'});
+ click('[data-pp-bar]',{ppBar:'BAR16'});
+ html=window.WestEndMarketplaceCard.render(f,c);
+ assert.match(html,/data-pp-bar="BAR16" aria-pressed="true"/);
+ assert.match(html,/\$110\.00/);assert.match(html,/\$200\.00/);
+ assert.equal(c.selectedPriceVariant(f).sku,'BAR16');
+ const builder=new URL(api.buildUrl(f,c));
+ assert.equal(builder.searchParams.get('sku'),'BAR16');
+ assert.deepEqual(JSON.parse(builder.searchParams.get('cardOptions')).map(p=>p.sku),['BAT2','CHG']);
+ const tag=html.match(/href="(price-tag\.html[^"]+)"/)[1].replaceAll('&amp;','&');
+ assert.equal(new URL(tag,builder).searchParams.get('cardOptions'),builder.searchParams.get('cardOptions'));
+ click('[data-pp-add]',{});
+ assert.deepEqual(JSON.parse(stored.get('wepCart')).map(item=>item.sku),['BAR16','BAT2','CHG']);
+});
 test('compact image rebate follows the exact selected factory SKU rather than the bare identity',()=>{
  const {window,f,c}=fixture();f.brand='YANMAR';f.category='Compact Tractors';f.power='Diesel';
  const bare=f.variants[0],loader=f.variants[1];bare.sku='TRACTOR';loader.sku='TRACTOR-L';

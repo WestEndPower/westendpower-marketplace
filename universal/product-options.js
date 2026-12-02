@@ -805,6 +805,7 @@ async function init(){
     const plan=WEPFactoryOptions.transfer({snapshot,current:product,next,brand:selectedBrand,cart,allowed});
     WEPFactoryOptions.persist(plan,buildStorage,sessionStorage);
     const url=new URL(location.href);url.searchParams.set('sku',nextSku);url.searchParams.set('brand',selectedBrand);url.searchParams.delete('unit');url.searchParams.delete('inventoryId');url.searchParams.delete('cardOptions');url.searchParams.set('quantity',String(plan.draft.items[0].quantity));url.hash='';
+    if(/battery/i.test(clean(next.PowerType)))url.searchParams.set('stockChoice','orderable');
     window.WEPBuildConfiguration.leave();location.replace(url.href);
    };
    WEPFactoryOptions.mount({products,product,brand:selectedBrand,onChange:changeConfiguration});

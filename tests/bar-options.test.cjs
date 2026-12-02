@@ -1,6 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const bars=require('../universal/bar-options.js'),factory=require('../universal/factory-options.js');
+const build=require('../universal/build-buy-tools.js');
 const {parse}=require('../scripts/marketplace-sync.cjs');
 const row=(SKU,Description,extra={})=>({SKU,Description,Model:'MS 462 C-M',BrandID:'STIHL',Category:'Chainsaws',PowerType:'Gas',ProductType:'Tool',Active:'T',MSRP:1600,SortOrder:1,...extra});
 const current=row('STD16','Chainsaw w/16"');
@@ -16,10 +17,26 @@ test('builder offers the published MS462 C-M standard and light sizes with the o
 test('families, power type, activity and workbook sort order retain exact variant identities',()=>{
  const products=[current,row('LATER','Chainsaw w/20"',{SortOrder:5}),row('FIRST','Chainsaw w/20"',{SortOrder:2}),row('LIGHT','Chainsaw w/20" Light',{SortOrder:3}),row('OFF','Chainsaw w/25"',{Active:'F'}),row('OTHER','Chainsaw w/28"',{Model:'MS 462'}),row('BAT','Chainsaw w/30"',{PowerType:'Battery'}),row('KIT','Chainsaw w/32"',{ProductType:'Kit'}),row('BRAND','Chainsaw w/36"',{BrandID:'OTHER'})];
  assert.deepEqual(bars.variants(products,current,'STIHL').map(c=>c.row.SKU),['STD16','FIRST','LIGHT']);
- assert.equal(bars.variants(products,{...current,PowerType:'Battery'},'STIHL').length,0);
+ assert.deepEqual(bars.variants(products,{...current,PowerType:'Battery'},'STIHL').map(c=>c.row.SKU),['BAT']);
  const shared=products.map(r=>({...r,MarketplaceFamily:r.Model==='MS 462'?'Shared':''}));
  shared.push(row('SHARED','Chainsaw w/18"',{Model:'Alternate',MarketplaceFamily:'Shared'}));
  assert.equal(bars.variants(shared,{...current,MarketplaceFamily:'Shared'},'STIHL').length,2);
+});
+test('the MSA 220 C-B bar sizes use the three exact published battery saw SKUs',()=>{
+ const products=parse(fs.readFileSync('brands/stihl/data/products.csv','utf8')).rows;
+ const selected=products.find(row=>row.SKU==='MA03 200 0014');
+ assert.deepEqual(bars.variants(products,selected,'STIHL').map(c=>[c.size,c.row.SKU]),[
+  [14,'MA03 200 0015'],[16,'MA03 200 0014'],[18,'MA03 200 0016']
+ ]);
+});
+test('each MSA 220 C-B bar can carry the recommended AL 301 through Build & Buy',()=>{
+ const read=name=>parse(fs.readFileSync('brands/stihl/data/'+name+'.csv','utf8')).rows;
+ const runtime=read('compatibility-runtime'),batteries=read('batteries'),chargers=read('chargers');
+ for(const product of read('products').filter(row=>/^MA03 200 001[456]$/.test(row.SKU))){
+  const context=build.context(product,runtime,batteries,chargers);
+  assert.ok(context.chargers.some(row=>row.SKU==='EA09 430 5502'),product.SKU);
+  assert.ok(context.batteries.some(row=>row.BatteryID==='AP200S'),product.SKU);
+ }
 });
 function mounted({stocked=false,ready=true,fail=false}={}){
  class Element{

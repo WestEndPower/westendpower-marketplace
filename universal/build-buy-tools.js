@@ -30,8 +30,18 @@ function versionMarkup(products,product,brand,returnUrl){const rows=versions(pro
 function parseCSV(text){let field='',row=[],quoted=false,rows=[];text=String(text).replace(/^\uFEFF/,'');for(let i=0;i<text.length;i++){const c=text[i];if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else quoted=false;}else field+=c;}else if(c==='"')quoted=true;else if(c===','||c==='\n'||c==='\r'){row.push(field);field='';if(c!==','){if(c==='\r'&&text[i+1]==='\n')i++;if(row.some(clean))rows.push(row);row=[];}}else field+=c;}if(quoted)throw Error('Incomplete CSV');if(field||row.length){row.push(field);rows.push(row);}const headers=(rows.shift()||[]).map(clean);return rows.map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||''])));}
 const batteryKey=value=>key(value).replace(/^(AP\d+)\.0(PC?)$/,'$1$2');
 function slotIds(row,prefix){return Object.keys(row).filter(h=>h.startsWith(prefix)&&/^\d+$/.test(h.slice(prefix.length))).map(h=>h.slice(prefix.length));}
-function ids(rows,prefix,normalize=key){return new Set(rows.flatMap(r=>slotIds(r,prefix).map(i=>normalize(r[prefix+i]))).filter(Boolean));}
-function context(product,runtime,batteries,chargers){const records=runtime.filter(r=>key(r.ToolSKU)===key(product.SKU)&&active(r)&&!clean(r.AttachmentSKU));const b=ids(records,'BatteryID',batteryKey),c=ids(records,'ChargerID');const bats=batteries.filter(x=>usable(x)&&([x.BatteryID,x.Model,x.SKU].some(v=>b.has(batteryKey(v)))||['T','TRUE','1','X'].includes(key(x[product.SKU]))));const chgs=chargers.filter(x=>usable(x)&&([x.ChargerID,x.Model,x.ChargerName,x.SKU].some(v=>c.has(key(v)))||['T','TRUE','1','X'].includes(key(x[product.SKU]))));return {product,records,batteries:bats,chargers:chgs};}
+function ids(rows,prefix,normalize,includeRecommended){
+ const fields=includeRecommended?[prefix,'Recommended'+prefix]:[prefix];
+ return new Set(rows.flatMap(row=>fields.flatMap(field=>slotIds(row,field).map(i=>normalize(row[field+i])))).filter(Boolean));
+}
+function context(product,runtime,batteries,chargers){
+ const records=runtime.filter(r=>key(r.ToolSKU)===key(product.SKU)&&active(r)&&!clean(r.AttachmentSKU));
+ const batterySaw=key(product.BrandID)==='STIHL'&&/^chainsaws?$/i.test(clean(product.Category))&&/battery/i.test(clean(product.PowerType));
+ const b=ids(records,'BatteryID',batteryKey,batterySaw),c=ids(records,'ChargerID',key,batterySaw);
+ const bats=batteries.filter(x=>usable(x)&&([x.BatteryID,x.Model,x.SKU].some(v=>b.has(batteryKey(v)))||['T','TRUE','1','X'].includes(key(x[product.SKU]))));
+ const chgs=chargers.filter(x=>usable(x)&&([x.ChargerID,x.Model,x.ChargerName,x.SKU].some(v=>c.has(key(v)))||['T','TRUE','1','X'].includes(key(x[product.SKU]))));
+ return {product,records,batteries:bats,chargers:chgs};
+}
 function runtimeRange(ctx,battery){
  const aliases=new Set([battery.BatteryID,battery.Model,battery.SKU].map(batteryKey).filter(Boolean));
  for(const row of ctx.records)for(const i of slotIds(row,'BatteryID')){

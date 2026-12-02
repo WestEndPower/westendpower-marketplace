@@ -30,13 +30,26 @@
   for(const r of compat){const id=key(r['Recommended'+type+'ID1']),amount=qty(r['Recommended'+type+'Qty1']);const row=rows.find(x=>usable(x)&&[x.SKU,x[type+'ID'],x.Model].some(v=>key(v)&&key(v)===id));if(row&&amount)insert([{row,qty:amount}]);}
   return [...values.values()].sort((a,b)=>a[0].row[type+'ID']?.localeCompare(b[0].row[type+'ID']||'',undefined,{numeric:true})||signature(a).localeCompare(signature(b)));
  }
- function model(f,c){
+ function barChoices(f){
+  if(key(f.brand)!=='STIHL'||!/^chainsaws?$/i.test(clean(f.category)))return [];
+  const sizes=new Map();
+  for(const variant of [...f.variants].sort((a,b)=>number(a.marketplaceRow?.SortOrder)-number(b.marketplaceRow?.SortOrder))){
+   if(variant.recommendedPackage||/kit|package/i.test(variant.type)||!(variant.price>0)||!usable({...variant.marketplaceRow,SKU:variant.sku}))continue;
+   const size=Number(clean(variant.description).match(/(\d+(?:\.\d+)?)\s*["\u2033\u201d]/)?.[1]);
+   if(size>0&&!sizes.has(size))sizes.set(size,variant);
+  }
+  return sizes.size>1?[...sizes].sort((a,b)=>a[0]-b[0]):[];
+ }
+ function model(f,c,barSku=states.get(f.key)?.barSku){
   if(!/battery/i.test(f.power)||c.selectedStock(f))return null;
   const source=c.DATA.componentSources?.[key(f.brand)]||(key(f.brand)==='STIHL'?{batteries:c.DATA.batteries,chargers:c.DATA.chargers,compatibility:c.DATA.compatibility,packages:c.DATA.packages||[]}:null);
   if(!source)return null;
-  if(models.has(f.key))return models.get(f.key);
-  const tool=f.variants.find(v=>!v.recommendedPackage&&!/kit|package/i.test(v.type)&&v.price>0);
+  const bars=barChoices(f),selectedSku=barSku||c.selectedPriceVariant(f)?.sku;
+  const tool=bars.length?(bars.find(([,v])=>key(v.sku)===key(selectedSku))||bars[0])[1]:
+   f.variants.find(v=>!v.recommendedPackage&&!/kit|package/i.test(v.type)&&v.price>0);
   if(!tool)return null; // A kit-only SKU cannot be dismantled into an invented bare-tool SKU.
+  const cacheKey=bars.length?JSON.stringify([f.key,tool.sku]):f.key;
+  if(models.has(cacheKey))return models.get(cacheKey);
   // The unit feed can omit batteries/chargers entirely. Only an explicit component
   // record overrides its published stock fields; a missing record is not zero stock.
   const inventory=c.DATA.inventoryByBrand?.get(key(f.brand)),visible=r=>{
@@ -49,6 +62,7 @@
   const packages=[];
   for(const row of source.packages||[]){
    if(clean(row.Active)&&!yes(row.Active))continue;
+   if(bars.length&&key(row.ToolSKU||row.BaseToolSKU)!==key(tool.sku))continue;
    const variant=f.variants.find(v=>!v.recommendedPackage&&key(v.sku)===key(row.ParentSKU)&&v.price>0);if(!variant)continue;
    const battery=packageParts(row,'Battery',batteries),charger=packageParts(row,'Charger',chargers);
    if(!battery||!charger||(!battery.length&&!charger.length))continue;
@@ -59,18 +73,18 @@
   }
   packages.sort((a,b)=>a.variant.price-b.variant.price);
   const batteryOptions=options(batteries,'Battery',compat,packages),chargerOptions=options(chargers,'Charger',compat,packages);
-  if(!batteryOptions.length&&!chargerOptions.length)return null;
+  if(!batteryOptions.length&&!chargerOptions.length&&!bars.length)return null;
   const recommended=(type,rows,choices)=>{
    const r=compat[0]||{},id=key(r['Recommended'+type+'ID1']),amount=qty(r['Recommended'+type+'Qty1']);
    return choices.find(parts=>parts.length===1&&parts[0].qty===amount&&[parts[0].row.SKU,parts[0].row[type+'ID'],parts[0].row.Model].some(v=>key(v)&&key(v)===id))||[];
   };
   const complete=packages.filter(p=>p.battery.length&&p.charger.length);
   const promotional=complete.find(p=>c.promoInfo(p.variant)?.savings>0),cheapest=promotional||complete[0];
-  const m={tool,packages,batteryOptions,chargerOptions,source,defaultPackage:cheapest,defaultBattery:cheapest?.battery||recommended('Battery',batteries,batteryOptions),defaultCharger:cheapest?.charger||recommended('Charger',chargers,chargerOptions)};
-  models.set(f.key,m);return m;
+  const m={tool,bars,packages,batteryOptions,chargerOptions,source,defaultPackage:cheapest,defaultBattery:cheapest?.battery||recommended('Battery',batteries,batteryOptions),defaultCharger:cheapest?.charger||recommended('Charger',chargers,chargerOptions)};
+  models.set(cacheKey,m);return m;
  }
  function state(f,m){
-  if(!states.has(f.key))states.set(f.key,{choice:'package',battery:m.defaultBattery,charger:m.defaultCharger,batterySeries:m.defaultBattery.length&&Kit?Kit.batteryGroup(m.defaultBattery[0].row,f.brand):null});
+  if(!states.has(f.key))states.set(f.key,{choice:'package',barSku:m.bars.length?m.tool.sku:null,battery:m.defaultBattery,charger:m.defaultCharger,batterySeries:m.defaultBattery.length&&Kit?Kit.batteryGroup(m.defaultBattery[0].row,f.brand):null});
   return states.get(f.key);
  }
  function configured(m,s,c){
@@ -127,6 +141,11 @@
   const missing=!battery&&!charger?'Batteries and chargers sold separately':!battery?'Batteries sold separately':!charger?'Charger sold separately':'';
   return '<small class="pp-package-contents pp-inclusion">'+esc((included.length?'Includes: '+included.join(' · '):'')+(included.length&&missing?' · ':'')+missing)+'</small>';
  }
+ function barRow(m){
+  return '<div class="pp-package-contents pp-inclusion pp-bar-sizes" role="group" aria-label="Bar size"><strong>Bar Size:</strong>'+
+   m.bars.map(([size,variant])=>'<button type="button" data-pp-bar="'+esc(variant.sku)+'" aria-pressed="'+
+    (variant.sku===m.tool.sku)+'">'+size+'″</button>').join('')+'</div>';
+ }
  function render(f,c){
   contexts.set(f.key,{f,c});const m=model(f,c);if(!m)return null;
   const initial=!states.has(f.key),s=state(f,m),pkg=configured(m,s,c);
@@ -135,7 +154,7 @@
    '<button class="pp-price-select" type="button" data-pp-select="tool" aria-pressed="'+(s.choice==='tool')+'"><span>'+esc(clean(f.brand)?clean(f.brand)+' Base Price:':'Base Price:')+'</span>'+prices(m.tool.msrp,m.tool.price)+'</button></div>'+
    '<div class="pp-box pp-package'+(s.choice==='package'?' pp-selected':'')+'" data-pp-box="package">'+
    '<button class="pp-price-select pp-package-total" type="button" data-pp-select="package" aria-pressed="'+(s.choice==='package')+'"><span>Package Price:</span>'+prices(pkg.regular,pkg.price)+'</button>'+
-   row(f,m,s,'Battery')+row(f,m,s,'Charger')+inclusion(f,c)+(pkg.error?'<small class="pp-package-contents">'+esc(pkg.error)+'</small>':'')+'</div>';
+   row(f,m,s,'Battery')+row(f,m,s,'Charger')+(m.bars.length?barRow(m):inclusion(f,c))+(pkg.error?'<small class="pp-package-contents">'+esc(pkg.error)+'</small>':'')+'</div>';
  }
  function popup(message,opener){
   document.querySelector('.pp-dialog')?.remove();const dialog=document.createElement('dialog');dialog.className='pp-dialog';dialog.setAttribute('aria-label','Choose your purchase option');
@@ -199,6 +218,19 @@
  function handle(event){
   const host=event.target.closest('.wep-restored-card'),entry=host&&contexts.get(host.dataset.key);if(!entry)return false;
   const {f,c}=entry,m=model(f,c),s=m&&state(f,m),component=event.target.closest('[data-pp-component]');
+  const bar=event.target.closest('[data-pp-bar]');
+  if(bar&&m?.bars.some(([,variant])=>variant.sku===bar.dataset.ppBar)){
+   const next=model(f,c,bar.dataset.ppBar);
+   if(!next||next.tool.sku===m.tool.sku)return true;
+   const retain=(selected,choices,fallback)=>selected.length?(choices.find(parts=>signature(parts)===signature(selected))||fallback):[];
+   s.barSku=next.tool.sku;
+   s.battery=retain(s.battery,next.batteryOptions,next.defaultBattery);
+   s.charger=retain(s.charger,next.chargerOptions,next.defaultCharger);
+   if(!compatibleCharger(s.charger,s.battery))s.charger=compatibleCharger(next.defaultCharger,s.battery)?next.defaultCharger:[];
+   apply(f,next,s,c);
+   document.querySelector('.market-card[data-key="'+CSS.escape(f.key)+'"] [data-pp-bar="'+CSS.escape(s.barSku)+'"]')?.focus({preventScroll:true});
+   return true;
+  }
   const series=event.target.closest('[data-pp-series]');
   if(series&&m){s.batterySeries=series.dataset.ppSeries;c.refreshSelectedCard(f);return true;}
   let select=event.target.closest('[data-pp-select]');const box=event.target.closest('[data-pp-box]');
@@ -211,7 +243,7 @@
   return false;
  }
  function actions(f,c){contexts.set(f.key,{f,c});return '<button class="pp-add-cart" type="button" data-pp-add title="Add selected tool or package to cart" aria-label="Add selected tool or package to cart"><span aria-hidden="true">🛒</span> Add</button>';}
- function tool(f,c){return model(f,c)?.tool||c.selectedPriceVariant(f);}
+ function tool(f,c){const m=model(f,c);return m?.bars.length?{...m.tool,chainsawBarTrial:true}:m?.tool||c.selectedPriceVariant(f);}
  function buildUrl(f,c){
   const url=new URL(c.paymentSelectionUrl(f));url.pathname=url.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');url.hash='';
   url.searchParams.set('cardOptions','[]');

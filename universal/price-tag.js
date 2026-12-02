@@ -50,7 +50,24 @@
   return row && Number.isInteger(qty) && qty > 0 ? {type, row, qty} : null;
  }
 
- function configuration(product, selected, versions, catalog) {
+ function selectedEnergy(value, ctx) {
+  const parts = [];
+  try {
+   for (const option of JSON.parse(value)) {
+    const type = option.type === 'battery' ? 'Battery' : option.type === 'charger' ? 'Charger' : '';
+    if (!type) continue;
+    const row = (type === 'Battery' ? ctx.batteries : ctx.chargers).find(item => key(item.SKU) === key(option.sku));
+    if (!row || !Number.isInteger(option.quantity) || option.quantity < 1 || option.quantity > 99 ||
+     parts.some(part => part.type === type && key(part.row.SKU) === key(option.sku))) return null;
+    parts.push({type, row, qty: option.quantity});
+   }
+  } catch {
+   return null;
+  }
+  return parts.length ? parts : null;
+ }
+
+ function configuration(product, selected, versions, catalog, cardOptions) {
   const tool = !isKit(product) ? product : versions.find(row => !isKit(row));
   const kits = versions.filter(row => isKit(row)).map(row => {
    const definition = catalog.packages.find(item => enabled(item) && key(item.ParentSKU) === key(row.SKU));
@@ -67,21 +84,23 @@
   if (!ctx.records.length && published && key(published.row.SKU) !== key(source.SKU)) {
    ctx = tools.context(published.row, catalog.runtime, catalog.batteries, catalog.chargers);
   }
-  if (published) {
+  if (published && !cardOptions) {
    return {tool, ctx, parts: published.parts || [], packagePrice: catalogPrice(published.row), packageNote: published.parts?.length ? '' : 'See store for package contents.'};
   }
 
-  const battery = recommendation(ctx.records, 'Battery', catalog.batteries);
-  const charger = recommendation(ctx.records, 'Charger', catalog.chargers);
-  if (!battery || !charger) {
+  const energy = cardOptions ? selectedEnergy(cardOptions, ctx) : [
+   recommendation(ctx.records, 'Battery', catalog.batteries),
+   recommendation(ctx.records, 'Charger', catalog.chargers)
+  ];
+  if (!energy || !energy.every(Boolean)) {
    return {tool, ctx, parts: [], packagePrice: null,
-    packageNote: 'Ask us for the recommended battery and charger.'};
+    packageNote: cardOptions ? 'Confirm the selected battery and charger with the store.' : 'Ask us for the recommended battery and charger.'};
   }
 
-  const parts = [battery, charger];
+  const parts = [...energy];
   let verified = true;
   try {
-   parts.push(...Kit.required(source, [battery], catalog.requirements, catalog).map(part => ({
+   parts.push(...Kit.required(source, energy.filter(part => part.type === 'Battery'), catalog.requirements, catalog).map(part => ({
     ...part, type: part.type[0].toUpperCase() + part.type.slice(1)
    })));
   } catch {
@@ -160,8 +179,8 @@
   }
  }
 
- function renderTag(product, selected, versions, catalog) {
-  const configured = configuration(product, selected, versions, catalog);
+ function renderTag(product, selected, versions, catalog, cardOptions) {
+  const configured = configuration(product, selected, versions, catalog, cardOptions);
   const identity = configured.tool || product;
   const label = clean(identity.Model || identity.Description) || identity.SKU;
   const description = clean(identity.Description);
@@ -352,7 +371,9 @@
     const catalog = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([field, name]) =>
      [field, await loadTable(brand.dataRoot, name)])));
     for (const field of Object.values(kitFields)) catalog[field] = catalog[field].filter(row => Kit.visible(row));
-    app.innerHTML = renderTag(product, selected, versions, catalog);
+    const cardOptions = brand.id === 'STIHL' && /^chainsaws?$/i.test(clean(product.Category)) && key(selected.SKU) === key(product.SKU)
+     ? params.get('cardOptions') : null;
+    app.innerHTML = renderTag(product, selected, versions, catalog, cardOptions);
    }
    const photo = app.querySelector('img');
    const photoMissing = () => {

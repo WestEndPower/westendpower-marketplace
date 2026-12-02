@@ -147,7 +147,7 @@ Change a baseline only when John requests or approves that layout change.
 
 ## Four rules across the shopping catalog (October 26, 2026)
 
-- Apply the shared tags to all brands on Marketplace, Shop by Product, Shop by Brand and their filtered URLs. Battery power takes precedence, including battery chainsaws; preserve battery/package selections. If compatibility is not published, retain empty Batteries/Chargers slots without inventing components.
+- Apply the shared tags to all brands on Marketplace, Shop by Product, Shop by Brand and their filtered URLs. Battery power takes precedence, including battery chainsaws. STIHL battery chainsaws with multiple published bar sizes use one Bar Size row in the package contents slot. Changing the bar selects the exact tool SKU and retains compatible battery and charger choices. If compatibility is not published, retain empty Batteries/Chargers slots without inventing components.
 - Only Yanmar Compact Tractors use the existing factory-installed/tire layout. Other non-battery chainsaws use centered Std. Bar / Light Bar sizes, once per row, selecting the first active workbook SKU per size/type. All remaining equipment uses Base Price / Package MSRP and empty Attach / Access rows.
 - Preserve selected stock SKUs, stock identifiers, included equipment and checkout pricing. Stock chainsaw bar choices are locked. Generic cart actions retain the established item-type and stock handling.
 - Use three columns on desktop above 1100px, two on smaller landscape/tablet screens, one at 850px and below. Preserve blank specification, warranty and financing spaces so absent data does not collapse a tag. Battery and Yanmar selection mechanics are unchanged.
@@ -183,7 +183,7 @@ Change a baseline only when John requests or approves that layout change.
 
 ## Build & Buy chainsaw bars (November 2, 2026)
 
-- Non-battery chainsaws show Std. Bar and Light Bar rows under the equipment price, using active published family SKUs and the same first-by-SortOrder size choices as the shopping tags. The incoming exact SKU stays selected.
+- Non-battery chainsaws show Std. Bar and Light Bar rows under the equipment price, using active published family SKUs and the same first-by-SortOrder size choices as the shopping tags. The incoming exact SKU stays selected. STIHL battery chainsaws with multiple published sizes use one Bar Size row and carry compatible battery and charger selections to the next SKU.
 - A bar change transfers quantity, delivery, payment preferences and compatible extras through the existing configuration migration, then reloads pricing for the selected SKU. Other cart packages remain intact. In-stock bar choices stay locked until Build to Order is selected.
 
 
