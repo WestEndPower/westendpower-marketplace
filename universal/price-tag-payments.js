@@ -25,15 +25,18 @@
  }
 
  async function stockSource(brandId, sku, params) {
-  if (params.get('stockChoice') === 'orderable' || params.get('inventoryId') === '') return '';
-  // A tag for a selected in-stock unit must never substitute another unit's quote.
-  const choices = await root.WestEndPayments.inventory(brandId, sku);
   const unit = params.get('unit');
   const exact = params.get('inventoryId');
-  if (!unit && !exact) return clean(choices[0]?.selectionId);
+  // Marketplace cards pass an empty inventory ID when no unit has been chosen.
+  if (!unit && !exact && params.get('stockChoice') === 'orderable') return {orderable: true};
+  const choices = await root.WestEndPayments.inventory(brandId, sku);
+  if (!unit && !exact) {
+   if (choices.length !== 1) return {orderable: choices.length > 1};
+   return {stock: choices[0]};
+  }
   const match = choices.find(row => unit ? clean(row.unitRef) === unit : clean(row.selectionId) === exact);
   if (!match) throw Error('The selected unit is no longer available. Check stock in Build & Buy.');
-  return clean(match.selectionId);
+  return {stock: match};
  }
 
  function confirmed(quote, method, item) {
@@ -42,7 +45,10 @@
    isAmount(quote.total) && Array.isArray(quote.issues) && !quote.issues.length &&
    !quote.excludedFactoryFreight?.length && quote.lines?.length === 1 &&
    skuKey(line?.sku) === skuKey(item.sku) && clean(line?.brandId).toUpperCase() === item.brandId &&
-   Number(line?.quantity) === 1 && clean(line?.inventoryId) === item.inventoryId &&
+   Number(line?.quantity) === 1 && isAmount(line?.unitPrice) &&
+   // Public quote lines redact inventory IDs but confirm the requested pricing source.
+   (!clean(line?.inventoryId) || clean(line.inventoryId) === item.inventoryId) &&
+   line?.pricingSource === (item.inventoryId ? 'stock' : 'orderable') &&
    (!item.inventoryId || quote.stockPricingVersion === 1);
  }
 
@@ -54,7 +60,8 @@
 
  async function load(product, params, signal) {
   const sku = clean(product.SKU), brandId = clean(product.BrandID || params.get('brand')).toUpperCase();
-  const inventoryId = await stockSource(brandId, sku, params);
+  const {stock, orderable} = await stockSource(brandId, sku, params);
+  const inventoryId = clean(stock?.selectionId);
   const item = {brandId, sku, inventoryId, quantity: 1, type: 'tool', setupSelected: clean(product.AssemblyOption).toUpperCase() === 'F'};
   const body = (paymentMethod, financeProgramIds = {}) => ({items: [item], paymentMethod, fulfillment: pickup, zip: '', financeProgramIds});
   const cashCredit = async () => {
@@ -84,7 +91,8 @@
   const [totals, finance] = await Promise.allSettled([cashCredit(), financing()]);
   return {
    cash: totals.value?.cash || null, credit: totals.value?.credit || null, finance: finance.value || null,
-   inventoryId, financeUnavailable: finance.status === 'fulfilled' && finance.value === null
+   inventoryId, unitRef: clean(stock?.unitRef), orderable,
+   financeUnavailable: finance.status === 'fulfilled' && finance.value === null
   };
  }
 

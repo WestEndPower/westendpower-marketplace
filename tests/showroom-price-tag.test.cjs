@@ -7,16 +7,15 @@ const {resolve} = require('node:path');
 const vm = require('node:vm');
 const kit = require('../universal/package-components.js');
 
-async function render(sku, selected, files, brand = 'STIHL') {
+async function render(sku, selected, files, brand = 'STIHL', offers = {}) {
  const params = new URLSearchParams({brand, sku});
  if (selected) params.set('selected', selected);
  let complete;
  const ready = new Promise(resolve => {complete = resolve;});
- const payments = {};
  const app = {
   dataset: {},
   classList: {add() {}},
-  querySelector: selector => selector === '#showroom-payments' ? payments : null,
+  querySelector: () => null,
   set textContent(value) {complete(value);}
  };
  const button = {addEventListener() {complete(app.innerHTML);}};
@@ -25,7 +24,7 @@ async function render(sku, selected, files, brand = 'STIHL') {
   location: new URL('https://market.example/price-tag.html?' + params),
   URL, URLSearchParams, AbortSignal, WEPKitComponents: kit,
   WESTEND_BRANDS: {[brand]: {id: brand, name: brand, dataRoot: 'brands/' + brand.toLowerCase() + '/data/'}},
-  WEPShowroomPayments: {load: async () => ({})},
+  WEPShowroomPayments: {load: async () => offers},
   fetch: async path => {
    const csv = files[path.split('/').pop()];
    return csv === undefined ? {ok: false, status: 404} : {ok: true, text: async () => csv};
@@ -95,6 +94,20 @@ test('gas price boxes show a QR to Buy & Build for their exact model', async () 
    'https://westendpower.github.io/westendpower-marketplace/product-options.html?brand=HONDA&sku=' + sku +
    '&return=%2Fwestendpower-marketplace%2Fmarketplace.html%3Fcategory%3DSnow%2BBlowers%26brand%3DHONDA');
  }
+});
+
+test('stock tags show the confirmed cash unit price and keep the exact stock unit in the QR', async () => {
+ const files = {'products.csv': readFileSync('brands/toro/data/products.csv', 'utf8')};
+ const stock = {inventoryId: 'stock-74054', unitRef: 'opaque-stock-ref', cash: {total: 11165.69, lines: [{unitPrice: 10499}]}};
+ const html = await render('74054', null, files, 'TORO', stock);
+ const priceBox = html.match(/<section class="price gas-unit-price">[^]*?<\/section>/)?.[0];
+ assert.match(priceBox, /<strong>\$10,499\.00<\/strong>/);
+ assert.match(priceBox, /Cash \/ Bank Check · Before tax/);
+ assert.match(priceBox, /class="gas-model-qr"[^>]*&amp;unit=opaque-stock-ref/);
+ assert.match(html, /\$11,165\.69/);
+ const unconfirmed = await render('74054', null, files, 'TORO', {...stock, cash: null});
+ assert.match(unconfirmed, /<strong>Confirm price<\/strong>/);
+ assert.doesNotMatch(unconfirmed, /\$12,499\.00/);
 });
 
 test('active sales show red-price markup with MSRP and expired or rebate-only offers omit it', async () => {

@@ -7,11 +7,14 @@ const vm = require('node:vm');
 const product = {SKU: '667540', BrandID: 'HONDA', AssemblyOption: 'T'};
 const source = fs.readFileSync('universal/price-tag-payments.js', 'utf8');
 
-function preview(stock = []) {
+function preview(stock = [], changeLine = line => line) {
  const calls = [];
  const quote = (body, extra = {}) => ({
   ok: true, paymentMethod: body.paymentMethod, fulfillment: body.fulfillment, issues: [], excludedFactoryFreight: [],
-  total: body.paymentMethod === 'cash' ? 3221.34 : 3306.42, stockPricingVersion: 1, lines: body.items, ...extra
+  total: body.paymentMethod === 'cash' ? 3221.34 : 3306.42, stockPricingVersion: 1,
+  lines: body.items.map(({inventoryId, ...item}) => changeLine({
+   ...item, pricingSource: inventoryId ? 'stock' : 'orderable', unitPrice: inventoryId ? 2900 : 3000
+  })), ...extra
  });
  const window = {WestEndPayments: {inventory: async () => stock}};
  vm.runInNewContext(source, {
@@ -55,5 +58,28 @@ test('quotes the exact chosen unit or reports stale stock without quoting anothe
  assert.equal(calls.length, 0);
  const result = await load(product, new URLSearchParams('unit=B'), signal);
  assert.equal(result.inventoryId, 'unit-B');
+ assert.equal(result.unitRef, 'B');
+ assert.equal(result.cash.lines[0].unitPrice, 2900);
  assert.equal(calls.find(c => c.requests).requests[0].items[0].inventoryId, 'unit-B');
+});
+
+test('an unselected card tag uses the only stock unit while explicit order and multiple units use orderable prices', async () => {
+ const stock = [{selectionId: 'unit-A', unitRef: 'A'}];
+ const signal = new AbortController().signal;
+ const auto = await preview(stock).load(product, new URLSearchParams('inventoryId='), signal);
+ assert.equal(auto.inventoryId, 'unit-A');
+ const orderable = await preview(stock).load(product, new URLSearchParams('stockChoice=orderable'), signal);
+ assert.equal(orderable.inventoryId, '');
+ const multiple = await preview([...stock, {selectionId: 'unit-B', unitRef: 'B'}]).load(product, new URLSearchParams(), signal);
+ assert.equal(multiple.inventoryId, '');
+ assert.equal(multiple.orderable, true);
+});
+
+test('an exact stock tag rejects quotes for a different source or echoed inventory ID', async () => {
+ for (const fields of [{pricingSource: 'orderable'}, {inventoryId: 'unit-B'}]) {
+  const {load} = preview([{selectionId: 'unit-A', unitRef: 'A'}], line => ({...line, ...fields}));
+  const result = await load(product, new URLSearchParams('unit=A'), new AbortController().signal);
+  assert.equal(result.cash, null);
+  assert.equal(result.finance, null);
+ }
 });

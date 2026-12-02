@@ -186,12 +186,14 @@
    '<footer><span>Prices before tax</span><span>westendpower.com</span></footer>';
  }
 
- function modelQr(product, profile, makeQr) {
+ function modelQr(product, profile, makeQr, offers) {
   const url = new URL('https://westendpower.github.io/westendpower-marketplace/product-options.html');
   const returnUrl = new URL('marketplace.html', url);
   if (clean(product.Category)) returnUrl.searchParams.set('category', clean(product.Category));
   returnUrl.searchParams.set('brand', profile.id);
   url.search = new URLSearchParams({brand: profile.id, sku: product.SKU, return: returnUrl.pathname + returnUrl.search});
+  if (offers.unitRef) url.searchParams.set('unit', offers.unitRef);
+  else if (offers.orderable) url.searchParams.set('stockChoice', 'orderable');
   let svg = '';
   if (makeQr) {
    const qr = makeQr(0, 'M');
@@ -204,12 +206,15 @@
    (svg || 'Buy &amp; Build') + '</a>';
  }
 
- function gasTag(product, profile, makeQr) {
+ function gasTag(product, profile, makeQr, offers) {
   const description = clean(product.Description) || clean(product.Model) || product.SKU;
   const prefix = [profile.name, profile.id].find(brand => description.toUpperCase().startsWith(brand.toUpperCase() + ' '));
   const title = prefix ? description.slice(prefix.length).trim() : description;
   const image = safeImage(product.ImageURL);
   const sale = Kit.activeSale(product), msrp = Kit.amount(product.MSRP);
+  const stockPrice = offers.inventoryId ? offers.cash?.lines?.[0]?.unitPrice : null;
+  const amount = offers.error || offers.inventoryId ? stockPrice : (sale ?? msrp);
+  const priceNote = (stockPrice > 0 ? 'Cash / Bank Check · ' : '') + 'Before tax and any applicable setup or freight';
   const specs = Array.from({length: 20}, (_, i) => i + 1).flatMap(i => {
    const label = clean(product['SpecLabel' + i]), value = clean(product['SpecValue' + i]);
    return label && value ? ['<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>'] : [];
@@ -220,17 +225,17 @@
    '<div class="gas-details"><div class="gas-photo">' +
    (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
    '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
-   priceBox('Unit price', {amount: sale ?? msrp, msrp, onSale: sale !== null},
-    ['Before tax and any applicable setup or freight'], 'gas-unit-price', modelQr(product, profile, makeQr)) +
+   priceBox('Unit price', {amount, msrp, onSale: offers.inventoryId ? stockPrice < msrp : sale !== null},
+    [priceNote], 'gas-unit-price', modelQr(product, profile, makeQr, offers)) +
    (specs.length ? '<dl aria-label="Equipment specifications">' + specs.join('') + '</dl>' : '') + '</div></div>' +
-   '<section class="gas-payments" id="showroom-payments" aria-live="polite"><h2>Payment options</h2><p>Checking current out-the-door prices…</p></section>' +
+   '<section class="gas-payments" aria-live="polite">' + paymentMarkup(product, profile.id, offers) + '</section>' +
    '<footer><span>West End Power Equipment</span><span>westendpower.com</span></footer>';
  }
 
- function paymentMarkup(product, params, offers) {
+ function paymentMarkup(product, brand, offers) {
   const url = new URL('product-options.html', location.href);
-  url.search = new URLSearchParams({brand: params.get('brand'), sku: product.SKU, quantity: '1'});
-  if (params.get('unit')) url.searchParams.set('unit', params.get('unit'));
+  url.search = new URLSearchParams({brand, sku: product.SKU, quantity: '1'});
+  if (offers.unitRef) url.searchParams.set('unit', offers.unitRef);
   else if (offers.inventoryId) url.searchParams.set('inventoryId', offers.inventoryId);
   else if (offers.inventoryId === '') url.searchParams.set('stockChoice', 'orderable');
   url.hash = 'wep-open-payment-options';
@@ -282,8 +287,18 @@
    app.dataset.brand = brand.id;
    if (isGas(product)) {
     app.classList.add('gas-sheet');
-    const qr = await import('./vendor/qrcode-generator.js').catch(() => null);
-    app.innerHTML = gasTag(product, brand, qr?.default);
+    const signal = AbortSignal.timeout(25000);
+    const timedOut = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
+    const [qr, offers] = await Promise.all([
+     import('./vendor/qrcode-generator.js').catch(() => null),
+     Promise.race([window.WEPShowroomPayments.load(product, params, signal), timedOut]).catch(error => ({
+      unitRef: params.get('unit'),
+      inventoryId: params.get('inventoryId') || undefined,
+      orderable: params.get('stockChoice') === 'orderable',
+      error: error.name === 'TimeoutError' ? 'Current pricing took too long to confirm.' : error.message
+     }))
+    ]);
+    app.innerHTML = gasTag(product, brand, qr?.default, offers);
    } else {
     const versions = tools.versions(products, product);
     const selected = versions.find(row => key(row.SKU) === key(params.get('selected'))) || product;
@@ -302,15 +317,6 @@
    };
    if (!photo || (photo.complete && !photo.naturalWidth)) photoMissing();
    else photo.addEventListener('error', photoMissing, {once: true});
-   if (isGas(product)) {
-    const panel = app.querySelector('#showroom-payments');
-    const signal = AbortSignal.timeout(25000);
-    const timedOut = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
-    const offers = await Promise.race([window.WEPShowroomPayments.load(product, params, signal), timedOut]).catch(error => ({
-     error: error.name === 'TimeoutError' ? 'Current pricing took too long to confirm.' : error.message
-    }));
-    panel.innerHTML = paymentMarkup(product, params, offers);
-   }
    document.title = (clean(product.Model) || product.SKU) + ' | Showroom Price Tag';
    print.disabled = false;
    print.addEventListener('click', async () => {
