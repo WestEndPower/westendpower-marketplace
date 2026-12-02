@@ -57,6 +57,30 @@ test('battery saw bar sizes replace the Includes row and update the SKU and pric
  click('[data-pp-add]',{});
  assert.deepEqual(JSON.parse(stored.get('wepCart')).map(item=>item.sku),['BAR16','BAT2','CHG']);
 });
+test('MSA 220 C-B shows the published Pro AP batteries even when compatibility uses the .0 ID form',()=>{
+ const {parse}=require('../scripts/marketplace-sync.cjs');
+ const read=name=>parse(fs.readFileSync('brands/stihl/data/'+name+'.csv','utf8')).rows;
+ const {window,f,c}=fixture(),api=window.WestEndPackagePricing;
+ f.category='Chainsaws';f.model='MSA 220 C-B';
+ f.variants=read('products').filter(row=>/^MA03 200 001[456]$/.test(row.SKU)).map(row=>({
+  sku:row.SKU,description:row.Description,model:row.Model,type:row.ProductType,price:Number(row.MSRP),
+  msrp:Number(row.MSRP),marketplaceRow:row
+ }));
+ c.DATA.batteries=read('batteries');c.DATA.chargers=read('chargers');
+ c.DATA.compatibility=read('compatibility-runtime');c.DATA.packages=[];
+ c.selectPackageVariant(f,f.variants[0]);
+ api.render(f,c);
+ const host={dataset:{key:f.key}},click=(selector,dataset)=>api.handle({target:{closest(s){
+  return s==='.wep-restored-card'?host:s===selector?{dataset,disabled:false}:null;
+ }}});
+ click('[data-pp-series]',{ppSeries:'PRO AP Series'});
+ for(const sku of ['MA03 200 0015','MA03 200 0014','MA03 200 0016']){
+  click('[data-pp-bar]',{ppBar:sku});
+  const html=api.render(f,c);
+  const labels=[...html.matchAll(/data-pp-component="battery"[^>]*>([^<]+)<\/button>/g)].map(match=>match[1]).sort();
+  assert.deepEqual(labels,['AP100.0P','AP200.0P','AP30.1','AP300.0P','AP300.0PC'].sort(),sku);
+ }
+});
 test('compact image rebate follows the exact selected factory SKU rather than the bare identity',()=>{
  const {window,f,c}=fixture();f.brand='YANMAR';f.category='Compact Tractors';f.power='Diesel';
  const bare=f.variants[0],loader=f.variants[1];bare.sku='TRACTOR';loader.sku='TRACTOR-L';
@@ -197,10 +221,10 @@ test('battery series tabs show one family at a time and preserve package selecti
  const {window,f,c}=fixture(),api=window.WestEndPackagePricing;
  c.DATA.batteries=[{SKU:'BAT',BatteryID:'AP300S',MSRP:60},{SKU:'PRO',BatteryID:'AP20.1',MSRP:70},{SKU:'PRO2',BatteryID:'AP100.0P',MSRP:80}];
  c.DATA.compatibility=[{ToolSKU:'TOOL',BatteryID1:'AP300S',BatteryID2:'AP20.1',BatteryID3:'AP100.0P'}];
- let html=api.render(f,c);assert.match(html,/>AP Series<\/button>/);assert.match(html,/>Pro AP Series<\/button>/);assert.match(html,/>AP300S<\/button>/);assert.doesNotMatch(html,/>20\.1<\/button>/);
+ let html=api.render(f,c);assert.match(html,/>AP Series<\/button>/);assert.match(html,/>Pro AP Series<\/button>/);assert.match(html,/>AP300S<\/button>/);assert.doesNotMatch(html,/>AP20\.1<\/button>/);
  c.refreshSelectedCard=()=>{html=api.render(f,c);};const before=c.selectedPriceVariant(f).sku;
  api.handle({target:{closest:s=>s==='.wep-restored-card'?{dataset:{key:f.key}}:s==='[data-pp-series]'?{dataset:{ppSeries:'PRO AP Series'}}:null}});
- assert.equal(c.selectedPriceVariant(f).sku,before);assert.match(html,/>20\.1<\/button>/);assert.match(html,/>100\.0P<\/button>/);assert.doesNotMatch(html,/>AP300S<\/button>/);assert.match(html,/pp-energy-heading">Chargers/);
+ assert.equal(c.selectedPriceVariant(f).sku,before);assert.match(html,/>AP20\.1<\/button>/);assert.match(html,/>AP100\.0P<\/button>/);assert.doesNotMatch(html,/>AP300S<\/button>/);assert.match(html,/pp-energy-heading">Chargers/);
 });
 
 test('BGA86 retains its published AP300S kit when the unit feed has no battery record',()=>{
