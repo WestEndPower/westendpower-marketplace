@@ -35,7 +35,11 @@ function preview(stock = [], changeLine = line => line) {
    return reply(quote(body, {financePlans: [{brandId: 'HONDA', program: {ProgramID: id}, monthlyPayment: 288.86, requiredDown: 0, applicationFee: 50}]}));
   }
  });
- return {load: window.WEPShowroomPayments.load, calls};
+ const api = window.WEPShowroomPayments;
+ return {
+  load: async (product, params, signal) => api.load(product, params, signal, await api.source(product, params)),
+  source: api.source, calls
+ };
 }
 
 test('uses one-unit pickup quotes, omits incomplete totals, ranks APR before term', async () => {
@@ -63,16 +67,18 @@ test('quotes the exact chosen unit or reports stale stock without quoting anothe
  assert.equal(calls.find(c => c.requests).requests[0].items[0].inventoryId, 'unit-B');
 });
 
-test('an unselected card tag uses the only stock unit while explicit order and multiple units use orderable prices', async () => {
+test('unselected card tags offer each stock unit and bypass the picker for explicit orders or zero stock', async () => {
  const stock = [{selectionId: 'unit-A', unitRef: 'A'}];
  const signal = new AbortController().signal;
- const auto = await preview(stock).load(product, new URLSearchParams('inventoryId='), signal);
- assert.equal(auto.inventoryId, 'unit-A');
+ const auto = await preview(stock).source(product, new URLSearchParams('inventoryId='));
+ assert.equal(auto.choices[0].selectionId, 'unit-A');
  const orderable = await preview(stock).load(product, new URLSearchParams('stockChoice=orderable'), signal);
  assert.equal(orderable.inventoryId, '');
- const multiple = await preview([...stock, {selectionId: 'unit-B', unitRef: 'B'}]).load(product, new URLSearchParams(), signal);
- assert.equal(multiple.inventoryId, '');
- assert.equal(multiple.orderable, true);
+ assert.equal(orderable.orderable, true);
+ const multiple = await preview([...stock, {selectionId: 'unit-B', unitRef: 'B'}]).source(product, new URLSearchParams());
+ assert.equal(multiple.choices.length, 2);
+ const noStock = await preview().load(product, new URLSearchParams(), signal);
+ assert.equal(noStock.inventoryId, '');
 });
 
 test('an exact stock tag rejects quotes for a different source or echoed inventory ID', async () => {

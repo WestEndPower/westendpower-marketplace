@@ -40,7 +40,7 @@ tbody .battery-price{color:#183a2b;font-weight:bold}
 .sheet footer{border-top:1px solid #d3d8d1;color:#183a2b;font-weight:bold;margin:12px 0 0;padding-top:8px;display:flex;justify-content:space-between;gap:10px}
 @media(max-width:580px){.sheet{padding:16px}.table-wrap table{min-width:490px}}
 @page{size:letter portrait;margin:.38in}
-@page gas-showroom{size:letter landscape;margin:.38in}
+@page gas-showroom{size:letter landscape;margin:.63in}
 @media print{
  :root{background:#fff;print-color-adjust:exact;-webkit-print-color-adjust:exact}
  .sheet{max-width:none;margin:0;padding:0}
@@ -59,12 +59,22 @@ tbody .battery-price{color:#183a2b;font-weight:bold}
 }
 
 .sheet.gas-sheet,.print-controls:has(+ .gas-sheet){max-width:11in}
+.unit-chooser{width:min(30rem,calc(100% - 2rem));max-height:85vh;border:1px solid #9ebda7;border-radius:10px;padding:1.25rem;color:#183a2b}
+.unit-chooser::backdrop{background:#0007}
+.unit-chooser h1{margin:0;font-size:1.4rem}
+.unit-chooser p{margin:.35rem 0 1rem;color:#50534d}
+.unit-chooser-options{display:grid;gap:.55rem}
+.unit-chooser-options a{display:grid;gap:.18rem;padding:.65rem .8rem;border:1px solid #9ebda7;border-radius:6px;background:#f2f7f3;color:inherit;text-decoration:none}
+.unit-chooser-options a:hover,.unit-chooser-options a:focus-visible{background:#d6e4d8}
+.unit-chooser form{display:flex;justify-content:flex-end;margin-top:1rem}
+.unit-chooser button,.unit-chooser-reopen{padding:.45rem .7rem;font:inherit;color:#183a2b;cursor:pointer}
 .gas-sheet .store{font-size:1rem}
 .gas-unit-price{display:grid;grid-template-columns:minmax(0,1fr) min(36%,8rem);gap:12px}
 .gas-model-qr{position:relative;display:grid;place-items:center end;color:#183a2b;font-weight:bold;text-align:right}
 .gas-model-qr svg{position:absolute;top:0;right:0;display:block;height:100%;width:auto;max-width:100%}
 .gas-product{min-height:111px;padding:15px 0 12px}
-.gas-product h1{font-size:clamp(1.8rem,5.5vw,3.5rem);overflow-wrap:anywhere}
+.gas-product>div{width:100%;min-width:0;container-type:inline-size}
+.gas-product h1{font-size:clamp(1.2rem, min(5.5vw,var(--gas-title-fit,100cqi)),3.5rem);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gas-details{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);align-items:stretch;gap:20px}
 .gas-photo{min-height:240px;display:grid;place-items:center}
 .gas-photo img{width:100%;height:100%;max-height:310px;object-fit:contain}
@@ -93,20 +103,24 @@ tbody .battery-price{color:#183a2b;font-weight:bold}
 @media(max-width:720px){.gas-payment-grid{grid-template-columns:1fr}}
 @media print{
  .sheet.gas-sheet{page:gas-showroom;max-width:none}
+ .gas-sheet .store{padding:8px 0}
  .gas-details,.gas-payment-grid{break-inside:avoid}
  .gas-details{gap:18px}
  .gas-specs dl{grid-template-columns:1fr 1fr}
  .gas-payment-grid{grid-template-columns:1fr 1fr 1fr}
- .gas-payment-card .gas-payment-link{display:none}
- .gas-product h1{font-size:42pt}
- .gas-specs .price strong{font-size:46pt}
- .gas-photo{min-height:226px}
- .gas-photo img{max-height:264px}
- .gas-specs .price{padding:12px 14px}
- .gas-specs dl div{padding:3px 0}
- .gas-payments{margin-top:11px}
- .gas-payment-card{padding:9px 8px;gap:3px}
+ .gas-payment-card .gas-payment-link,.unit-chooser,.unit-chooser-reopen{display:none}
+ .gas-product{min-height:0;padding:7px 0 5px}
+ .gas-product h1{font-size:min(42pt,var(--gas-title-fit,100cqi))}
+ .gas-specs .price strong{font-size:46pt;line-height:1.02}
+ .gas-photo{min-height:220px}
+ .gas-photo img{max-height:232px}
+ .gas-specs .price{padding:8px 14px}
+ .gas-specs dl div{padding:3px 0;line-height:1.13}
+ .gas-specs dd{margin-top:1px}
+ .gas-payments{margin-top:9px}
+ .gas-payment-card{padding:7px 8px;gap:3px}
  .gas-payment-card h3{font-size:15pt}
  .gas-payment-card strong{font-size:29pt}
  .gas-payment-card span,.gas-payment-card small{font-size:12pt}
+ .gas-sheet footer{margin-top:7px;padding-top:5px}
 }

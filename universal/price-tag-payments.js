@@ -24,16 +24,14 @@
   return result;
  }
 
- async function stockSource(brandId, sku, params) {
+ async function source(product, params) {
+  const sku = clean(product.SKU), brandId = clean(product.BrandID || params.get('brand')).toUpperCase();
   const unit = params.get('unit');
   const exact = params.get('inventoryId');
   // Marketplace cards pass an empty inventory ID when no unit has been chosen.
   if (!unit && !exact && params.get('stockChoice') === 'orderable') return {orderable: true};
   const choices = await root.WestEndPayments.inventory(brandId, sku);
-  if (!unit && !exact) {
-   if (choices.length !== 1) return {orderable: choices.length > 1};
-   return {stock: choices[0]};
-  }
+  if (!unit && !exact) return choices.length ? {choices} : {};
   const match = choices.find(row => unit ? clean(row.unitRef) === unit : clean(row.selectionId) === exact);
   if (!match) throw Error('The selected unit is no longer available. Check stock in Build & Buy.');
   return {stock: match};
@@ -58,9 +56,9 @@
   return valid.sort((a, b) => Number(a.APR) - Number(b.APR) || Number(b.TermMonths) - Number(a.TermMonths));
  }
 
- async function load(product, params, signal) {
+ async function load(product, params, signal, selection) {
   const sku = clean(product.SKU), brandId = clean(product.BrandID || params.get('brand')).toUpperCase();
-  const {stock, orderable} = await stockSource(brandId, sku, params);
+  const {stock, orderable} = selection;
   const inventoryId = clean(stock?.selectionId);
   const item = {brandId, sku, inventoryId, quantity: 1, type: 'tool', setupSelected: clean(product.AssemblyOption).toUpperCase() === 'F'};
   const body = (paymentMethod, financeProgramIds = {}) => ({items: [item], paymentMethod, fulfillment: pickup, zip: '', financeProgramIds});
@@ -91,10 +89,10 @@
   const [totals, finance] = await Promise.allSettled([cashCredit(), financing()]);
   return {
    cash: totals.value?.cash || null, credit: totals.value?.credit || null, finance: finance.value || null,
-   inventoryId, unitRef: clean(stock?.unitRef), orderable,
+   inventoryId, unitRef: clean(stock?.unitRef), store: clean(stock?.store), orderable,
    financeUnavailable: finance.status === 'fulfilled' && finance.value === null
   };
  }
 
- root.WEPShowroomPayments = {load};
+ root.WEPShowroomPayments = {source, load};
 })(window);

@@ -193,6 +193,7 @@
   returnUrl.searchParams.set('brand', profile.id);
   url.search = new URLSearchParams({brand: profile.id, sku: product.SKU, return: returnUrl.pathname + returnUrl.search});
   if (offers.unitRef) url.searchParams.set('unit', offers.unitRef);
+  else if (offers.inventoryId) url.searchParams.set('inventoryId', offers.inventoryId);
   else if (offers.orderable) url.searchParams.set('stockChoice', 'orderable');
   let svg = '';
   if (makeQr) {
@@ -206,26 +207,61 @@
    (svg || 'Buy &amp; Build') + '</a>';
  }
 
+ function unitChooser(app, product, choices) {
+  const choiceLink = (name, detail, param, value) => {
+   const url = new URL(location.href);
+   for (const field of ['unit', 'inventoryId', 'stockChoice']) url.searchParams.delete(field);
+   url.searchParams.set(param, value);
+   return '<a href="' + esc(url.href) + '"><strong>' + esc(name) + '</strong>' +
+    (detail ? '<small>' + esc(detail) + '</small>' : '') + '</a>';
+  };
+  const stockLinks = choices.map((unit, index) => {
+   const name = 'In-stock unit' + (choices.length > 1 ? ' ' + (index + 1) : '');
+   const suffix = unit.serialized ? clean(unit.selectionId).slice(-4) : '';
+   const detail = [clean(unit.store), suffix ? 'Unit ending ' + suffix : ''].filter(Boolean).join(' · ');
+   return choiceLink(name, detail, unit.unitRef ? 'unit' : 'inventoryId', unit.unitRef || unit.selectionId);
+  });
+  const title = 'Choose a unit to print';
+  app.innerHTML = '<button type="button" class="unit-chooser-reopen">' + title + '</button>' +
+   '<dialog class="unit-chooser" aria-labelledby="unit-chooser-title"><h1 id="unit-chooser-title">' + title + '</h1>' +
+   '<p>' + esc(clean(product.Description) || clean(product.Model) || product.SKU) + '</p>' +
+   '<div class="unit-chooser-options">' + stockLinks.join('') + choiceLink('Order a unit', '', 'stockChoice', 'orderable') + '</div>' +
+   '<form method="dialog"><button type="submit">Cancel</button></form></dialog>';
+  const dialog = app.querySelector('dialog');
+  app.querySelector('.unit-chooser-reopen').addEventListener('click', () => dialog.showModal());
+  dialog.showModal();
+ }
+
+ function fitGasTitle(title) {
+  const context = document.createElement('canvas').getContext('2d');
+  if (!context) return;
+  context.font = 'bold 56px Arial';
+  const width = context.measureText(title.textContent).width;
+  if (width > 0) title.style.setProperty('--gas-title-fit', (99.5 * 56 / width) + 'cqi');
+ }
+
  function gasTag(product, profile, makeQr, offers) {
   const description = clean(product.Description) || clean(product.Model) || product.SKU;
   const prefix = [profile.name, profile.id].find(brand => description.toUpperCase().startsWith(brand.toUpperCase() + ' '));
   const title = prefix ? description.slice(prefix.length).trim() : description;
   const image = safeImage(product.ImageURL);
   const sale = Kit.activeSale(product), msrp = Kit.amount(product.MSRP);
-  const stockPrice = offers.inventoryId ? offers.cash?.lines?.[0]?.unitPrice : null;
-  const amount = offers.error || offers.inventoryId ? stockPrice : (sale ?? msrp);
-  const priceNote = (stockPrice > 0 ? 'Cash / Bank Check · ' : '') + 'Before tax and any applicable setup or freight';
+  const cashPrice = offers.cash?.lines?.[0]?.unitPrice;
+  const amount = cashPrice ?? (offers.error || offers.inventoryId ? null : (sale ?? msrp));
+  const priceNote = (cashPrice > 0 ? 'Cash / Bank Check · ' : '') + 'Before tax and any applicable setup or freight';
+  const sourceLabel = offers.error && !offers.orderable ? '' : offers.inventoryId ? 'In Stock' : 'Special Order';
+  const stockLabel = [sourceLabel, offers.store].filter(Boolean).join(' · ');
   const specs = Array.from({length: 20}, (_, i) => i + 1).flatMap(i => {
    const label = clean(product['SpecLabel' + i]), value = clean(product['SpecValue' + i]);
    return label && value ? ['<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>'] : [];
   }).slice(0, 6);
   return '<header class="store"><span>WEST END POWER EQUIPMENT</span><small>NEW MILFORD / DANBURY</small></header>' +
    '<section class="product gas-product"><div><span class="brand">' + esc(profile.name) + '</span><h1>' + esc(title) +
-   '</h1><p>SKU ' + esc(product.SKU) + '</p></div></section>' +
+   '</h1><p>SKU ' + esc(product.SKU) + (stockLabel ? ' · <strong>' + esc(stockLabel) + '</strong>' : '') + '</p></div></section>' +
    '<div class="gas-details"><div class="gas-photo">' +
    (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
    '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
-   priceBox('Unit price', {amount, msrp, onSale: offers.inventoryId ? stockPrice < msrp : sale !== null},
+   priceBox('Unit price', {amount, msrp, onSale: cashPrice != null ? cashPrice < msrp : sale !== null},
     [priceNote], 'gas-unit-price', modelQr(product, profile, makeQr, offers)) +
    (specs.length ? '<dl aria-label="Equipment specifications">' + specs.join('') + '</dl>' : '') + '</div></div>' +
    '<section class="gas-payments" aria-live="polite">' + paymentMarkup(product, profile.id, offers) + '</section>' +
@@ -240,7 +276,6 @@
   else if (offers.inventoryId === '') url.searchParams.set('stockChoice', 'orderable');
   url.hash = 'wep-open-payment-options';
   const {cash, credit, finance} = offers;
-  const quoteNote = offers.error || (offers.inventoryId ? 'In-stock unit' : 'Orderable unit');
   const complete = '<span class="gas-payment-caption">Out-the-door price</span>';
   const card = (method, label, value, details) => '<a class="gas-payment-card gas-payment-' + method + '" href="' + esc(url.href) +
    '" target="_blank" rel="noopener"><h3>' + esc(label) + '</h3>' +
@@ -268,8 +303,8 @@
    financingTerms = '<p class="gas-payment-note">* ' + esc([amounts.join(' · ') + '.', lender ? lender.replace(/\.$/, '') + '.' : '', 'Subject to credit approval.',
     /^(F|FALSE|NO|N|0)$/i.test(clean(program.RebateCompatible)) ? 'Financing is in lieu of customer rebates.' : '', ...new Set(terms)].filter(Boolean).join(' ')) + '</p>';
   }
-  return '<h2>Payment options</h2><p>One unit · Pickup in New Milford' +
-   (offers.error ? '</p><p>' + esc(quoteNote) : ' · ' + esc(quoteNote)) + '</p>' +
+  return '<h2>Payment options</h2><p>One unit · Pickup in New Milford</p>' +
+   (offers.error ? '<p>' + esc(offers.error) + '</p>' : '') +
    '<div class="gas-payment-grid">' + methodCards + financeCard + '</div>' + financingTerms;
  }
 
@@ -285,20 +320,30 @@
    if (!product) throw Error('This unit is unavailable in the published catalog.');
    if (!isBattery(product) && !isGas(product)) throw Error('Showroom price tags are available for battery and gas tools.');
    app.dataset.brand = brand.id;
+   document.title = (clean(product.Model) || product.SKU) + ' | Showroom Price Tag';
    if (isGas(product)) {
     app.classList.add('gas-sheet');
     const signal = AbortSignal.timeout(25000);
     const timedOut = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
+    const payments = window.WEPShowroomPayments;
+    const pricing = payments.source(product, params).then(selection =>
+     selection.choices ? selection : payments.load(product, params, signal, selection));
     const [qr, offers] = await Promise.all([
      import('./vendor/qrcode-generator.js').catch(() => null),
-     Promise.race([window.WEPShowroomPayments.load(product, params, signal), timedOut]).catch(error => ({
+     Promise.race([pricing, timedOut]).catch(error => ({
       unitRef: params.get('unit'),
       inventoryId: params.get('inventoryId') || undefined,
       orderable: params.get('stockChoice') === 'orderable',
       error: error.name === 'TimeoutError' ? 'Current pricing took too long to confirm.' : error.message
      }))
     ]);
+    if (offers.choices) {
+     unitChooser(app, product, offers.choices);
+     return;
+    }
     app.innerHTML = gasTag(product, brand, qr?.default, offers);
+    const title = app.querySelector('.gas-product h1');
+    if (title) fitGasTitle(title);
    } else {
     const versions = tools.versions(products, product);
     const selected = versions.find(row => key(row.SKU) === key(params.get('selected'))) || product;
@@ -317,7 +362,6 @@
    };
    if (!photo || (photo.complete && !photo.naturalWidth)) photoMissing();
    else photo.addEventListener('error', photoMissing, {once: true});
-   document.title = (clean(product.Model) || product.SKU) + ' | Showroom Price Tag';
    print.disabled = false;
    print.addEventListener('click', async () => {
     const image = app.querySelector('img');

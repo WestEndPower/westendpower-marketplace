@@ -24,7 +24,7 @@ async function render(sku, selected, files, brand = 'STIHL', offers = {}) {
   location: new URL('https://market.example/price-tag.html?' + params),
   URL, URLSearchParams, AbortSignal, WEPKitComponents: kit,
   WESTEND_BRANDS: {[brand]: {id: brand, name: brand, dataRoot: 'brands/' + brand.toLowerCase() + '/data/'}},
-  WEPShowroomPayments: {load: async () => offers},
+  WEPShowroomPayments: {source: async () => ({}), load: async () => offers},
   fetch: async path => {
    const csv = files[path.split('/').pop()];
    return csv === undefined ? {ok: false, status: 404} : {ok: true, text: async () => csv};
@@ -104,10 +104,15 @@ test('stock tags show the confirmed cash unit price and keep the exact stock uni
  assert.match(priceBox, /<strong>\$10,499\.00<\/strong>/);
  assert.match(priceBox, /Cash \/ Bank Check · Before tax/);
  assert.match(priceBox, /class="gas-model-qr"[^>]*&amp;unit=opaque-stock-ref/);
+ assert.match(html, /<strong>In Stock<\/strong>/);
  assert.match(html, /\$11,165\.69/);
  const unconfirmed = await render('74054', null, files, 'TORO', {...stock, cash: null});
  assert.match(unconfirmed, /<strong>Confirm price<\/strong>/);
  assert.doesNotMatch(unconfirmed, /\$12,499\.00/);
+ const order = await render('74054', null, files, 'TORO', {inventoryId: '', orderable: true, cash: {lines: [{unitPrice: 11129}], total: 11835.69}});
+ assert.match(order, /<strong>Special Order<\/strong>/);
+ assert.match(order, /<strong>\$11,129\.00<\/strong>/);
+ assert.match(order, /class="gas-model-qr"[^>]*&amp;stockChoice=orderable/);
 });
 
 test('active sales show red-price markup with MSRP and expired or rebate-only offers omit it', async () => {
