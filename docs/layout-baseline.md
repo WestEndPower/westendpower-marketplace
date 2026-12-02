@@ -191,7 +191,7 @@ Change a baseline only when John requests or approves that layout change.
 ## In-stock and orderable card alignment (November 4, 2026)
 
 - Reserve the same 90px card header and 32px SKU/inventory row on every shopping tag, so View In-Stock does not move the image or price below adjacent cards.
-- Stretch card bodies, purchase sections and price areas within each responsive grid row. Non-compact package boxes absorb the remaining space so Inventory/Compare/Add and financing align even when option or contents rows differ. Preserve compact option sizing and natural content growth.
+- Stretch card bodies, purchase sections and price areas within each responsive grid row. Share the price and action tracks within each grid row so Price Tag, Compare, Run Times, and Add align when package options or financing differ. Show financing below the action row when available. Preserve compact option sizing and natural content growth.
 - Keep this behavior scoped to #market-app and use the same stylesheet version on Marketplace, Shop by Product and Shop by Brand. Generated-page layouts outside #market-app remain unchanged.
 
 
