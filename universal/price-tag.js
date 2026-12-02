@@ -138,14 +138,16 @@
    (note ? ' ' + esc(note) : '') + '</p></section>';
  }
 
- function priceBox(label, price, notes, cssClass = '') {
+ function priceBox(label, price, notes, cssClass = '', action = '') {
   const sale = price?.onSale && price.amount > 0;
   const msrp = sale && price.msrp > price.amount
    ? '<span class="price-msrp">MSRP <del>' + money(price.msrp) + '</del></span>'
    : '';
-  return '<section class="price ' + cssClass + '"><h2>' + esc(label) + '</h2><div class="price-values' +
+  const copy = '<h2>' + esc(label) + '</h2><div class="price-values' +
    (sale ? ' on-sale' : '') + '"><strong>' + money(price?.amount) + '</strong>' + msrp + '</div>' +
-   notes.filter(Boolean).map(note => '<p>' + esc(note) + '</p>').join('') + '</section>';
+   notes.filter(Boolean).map(note => '<p>' + esc(note) + '</p>').join('');
+  return '<section class="price ' + cssClass + '">' +
+   (action ? '<div>' + copy + '</div>' + action : copy) + '</section>';
  }
 
  function safeImage(value) {
@@ -185,8 +187,11 @@
  }
 
  function modelQr(product, profile, makeQr) {
-  const url = new URL('https://westendpower.github.io/westendpower-marketplace/product.html');
-  url.search = new URLSearchParams({brand: profile.id, sku: product.SKU, view: 'specs'});
+  const url = new URL('https://westendpower.github.io/westendpower-marketplace/product-options.html');
+  const returnUrl = new URL('marketplace.html', url);
+  if (clean(product.Category)) returnUrl.searchParams.set('category', clean(product.Category));
+  returnUrl.searchParams.set('brand', profile.id);
+  url.search = new URLSearchParams({brand: profile.id, sku: product.SKU, return: returnUrl.pathname + returnUrl.search});
   let svg = '';
   if (makeQr) {
    const qr = makeQr(0, 'M');
@@ -194,8 +199,9 @@
    qr.make();
    svg = qr.createSvgTag({cellSize: 1, margin: 4, scalable: true});
   }
-  return '<a class="gas-model-qr" href="' + esc(url.href) + '" target="_blank" rel="noopener">' +
-   (svg ? '<span aria-hidden="true">' + svg + '</span>' : '') + 'Model details</a>';
+  const label = 'Buy & Build ' + (clean(product.Model) || product.SKU);
+  return '<a class="gas-model-qr" href="' + esc(url.href) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' +
+   (svg || 'Buy &amp; Build') + '</a>';
  }
 
  function gasTag(product, profile, makeQr) {
@@ -208,13 +214,14 @@
    const label = clean(product['SpecLabel' + i]), value = clean(product['SpecValue' + i]);
    return label && value ? ['<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>'] : [];
   }).slice(0, 6);
-  return '<header class="store"><span>WEST END POWER EQUIPMENT</span><small>NEW MILFORD / DANBURY</small>' + modelQr(product, profile, makeQr) + '</header>' +
+  return '<header class="store"><span>WEST END POWER EQUIPMENT</span><small>NEW MILFORD / DANBURY</small></header>' +
    '<section class="product gas-product"><div><span class="brand">' + esc(profile.name) + '</span><h1>' + esc(title) +
    '</h1><p>SKU ' + esc(product.SKU) + '</p></div></section>' +
    '<div class="gas-details"><div class="gas-photo">' +
    (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
    '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
-   priceBox('Unit price', {amount: sale ?? msrp, msrp, onSale: sale !== null}, ['Before tax and any applicable setup or freight']) +
+   priceBox('Unit price', {amount: sale ?? msrp, msrp, onSale: sale !== null},
+    ['Before tax and any applicable setup or freight'], 'gas-unit-price', modelQr(product, profile, makeQr)) +
    (specs.length ? '<dl aria-label="Equipment specifications">' + specs.join('') + '</dl>' : '') + '</div></div>' +
    '<section class="gas-payments" id="showroom-payments" aria-live="polite"><h2>Payment options</h2><p>Checking current out-the-door prices…</p></section>' +
    '<footer><span>West End Power Equipment</span><span>westendpower.com</span></footer>';

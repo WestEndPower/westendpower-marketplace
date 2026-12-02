@@ -3,20 +3,29 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
+const {resolve} = require('node:path');
 const vm = require('node:vm');
 const kit = require('../universal/package-components.js');
 
-async function render(sku, selected, files) {
- const params = new URLSearchParams({brand: 'STIHL', sku});
+async function render(sku, selected, files, brand = 'STIHL') {
+ const params = new URLSearchParams({brand, sku});
  if (selected) params.set('selected', selected);
  let complete;
  const ready = new Promise(resolve => {complete = resolve;});
- const app = {dataset: {}, querySelector: () => null, set textContent(value) {complete(value);}};
+ const payments = {};
+ const app = {
+  dataset: {},
+  classList: {add() {}},
+  querySelector: selector => selector === '#showroom-payments' ? payments : null,
+  set textContent(value) {complete(value);}
+ };
  const button = {addEventListener() {complete(app.innerHTML);}};
  const sandbox = {
   document: {addEventListener() {}, getElementById: id => id === 'print-tag' ? button : app},
   location: new URL('https://market.example/price-tag.html?' + params),
-  URL, URLSearchParams, WEPKitComponents: kit, WESTEND_BRANDS: {STIHL: {id: 'STIHL', dataRoot: 'brands/stihl/data/'}},
+  URL, URLSearchParams, AbortSignal, WEPKitComponents: kit,
+  WESTEND_BRANDS: {[brand]: {id: brand, name: brand, dataRoot: 'brands/' + brand.toLowerCase() + '/data/'}},
+  WEPShowroomPayments: {load: async () => ({})},
   fetch: async path => {
    const csv = files[path.split('/').pop()];
    return csv === undefined ? {ok: false, status: 404} : {ok: true, text: async () => csv};
@@ -24,7 +33,10 @@ async function render(sku, selected, files) {
  };
  sandbox.window = sandbox;
  for (const file of ['build-buy-tools', 'price-tag']) {
-  vm.runInNewContext(readFileSync('universal/' + file + '.js', 'utf8'), sandbox);
+  const filename = resolve('universal', file + '.js');
+  vm.runInNewContext(readFileSync(filename, 'utf8'), sandbox, {
+   filename, importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER
+  });
  }
  return ready;
 }
@@ -68,6 +80,21 @@ test('no-kit tools use the latest recommendation and quantity, even after slot 1
 test('direct tag links for diesel stay outside the showroom rollout', async () => {
  const products = 'SKU,Model,BrandID,PowerType,ProductType,MSRP,Active\nDIESEL,Diesel Tool,STIHL,Diesel,Tool,489.99,T';
  assert.equal(await render('DIESEL', null, {'products.csv': products}), 'Showroom price tags are available for battery and gas tools.');
+});
+
+test('gas price boxes show a QR to Buy & Build for their exact model', async () => {
+ const products = readFileSync('brands/honda/data/products.csv', 'utf8');
+ for (const sku of ['667540', '667530']) {
+  const html = await render(sku, sku, {'products.csv': products}, 'HONDA');
+  const priceBox = html.match(/<section class="price gas-unit-price">[^]*?<\/section>/)?.[0];
+  assert.ok(priceBox);
+  assert.match(priceBox, /<h2>Unit price<\/h2>[^]*?Before tax and any applicable setup or freight/);
+  const qr = priceBox.match(/<a class="gas-model-qr" href="([^"]+)"[^>]*><svg /);
+  assert.ok(qr);
+  assert.equal(qr[1].replaceAll('&amp;', '&'),
+   'https://westendpower.github.io/westendpower-marketplace/product-options.html?brand=HONDA&sku=' + sku +
+   '&return=%2Fwestendpower-marketplace%2Fmarketplace.html%3Fcategory%3DSnow%2BBlowers%26brand%3DHONDA');
+ }
 });
 
 test('active sales show red-price markup with MSRP and expired or rebate-only offers omit it', async () => {
