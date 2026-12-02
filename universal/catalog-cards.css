@@ -348,9 +348,14 @@
 
 /* Every battery tag reserves the same space for its selected package contents. */
 #market-app .wep-restored-card .pp-inclusion{height:30px;min-height:30px;display:flex;align-items:center;justify-content:center;line-height:15px;overflow:auto}
-#market-app .wep-restored-card .pp-bar-sizes{gap:5px;margin-inline:0;white-space:nowrap;justify-content:safe center;color:#193f28;font-size:12px}
-#market-app .wep-restored-card .pp-bar-sizes button{flex:0 0 auto;min-width:35px;height:28px;padding:2px 5px;font:inherit;color:#155d2d;background:#fff;border:1px solid #9ebda7;border-radius:4px;cursor:pointer}
-#market-app .wep-restored-card .pp-bar-sizes button[aria-pressed=true]{background:#e1e3e5;border-color:#73777b;box-shadow:inset 0 -2px #73777b;color:#292d31}
+#market-app .wep-restored-card .pp-package:has(.pp-saw-pickers){container-type:inline-size}
+#market-app .wep-restored-card .market-price-lines:has(.pp-saw-pickers){min-height:0}
+#market-app .wep-restored-card .pp-saw-pickers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:6px 0 2px;text-align:center}
+#market-app .wep-restored-card .pp-saw-pickers label{display:grid;gap:4px;min-width:0;color:#193f28;font:12px/1.2 Arial,sans-serif}
+#market-app .wep-restored-card .pp-saw-pickers select{width:100%;min-height:32px;padding:4px;color:#155d2d;background:#fff;border:1px solid #9ebda7;border-radius:4px;font:inherit}
+@container (max-width:370px){
+ #market-app .wep-restored-card .pp-saw-pickers{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 
 
 /* Reserve stock-label space and stretch purchase slots within each shopping-grid row. */

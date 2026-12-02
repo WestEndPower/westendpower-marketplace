@@ -147,7 +147,7 @@ Change a baseline only when John requests or approves that layout change.
 
 ## Four rules across the shopping catalog (October 26, 2026)
 
-- Apply the shared tags to all brands on Marketplace, Shop by Product, Shop by Brand and their filtered URLs. Battery power takes precedence, including battery chainsaws. STIHL battery chainsaws with multiple published bar sizes use one Bar Size row in the package contents slot. Changing the bar selects the exact tool SKU and retains compatible battery and charger choices. If compatibility is not published, retain empty Batteries/Chargers slots without inventing components.
+- Apply the shared tags to all brands on Marketplace, Shop by Product, Shop by Brand and their filtered URLs. Battery power takes precedence, including battery chainsaws. STIHL battery chainsaws with multiple published bar sizes use four package dropdowns labeled AP Series, AllPro, Chargers, and Bar Size. The battery dropdowns share one selection. Changing the bar selects the exact tool SKU and retains compatible battery and charger choices. If compatibility is not published, retain empty Batteries/Chargers slots without inventing components.
 - Only Yanmar Compact Tractors use the existing factory-installed/tire layout. Other non-battery chainsaws use centered Std. Bar / Light Bar sizes, once per row, selecting the first active workbook SKU per size/type. All remaining equipment uses Base Price / Package MSRP and empty Attach / Access rows.
 - Preserve selected stock SKUs, stock identifiers, included equipment and checkout pricing. Stock chainsaw bar choices are locked. Generic cart actions retain the established item-type and stock handling.
 - Use three columns on desktop above 1100px, two on smaller landscape/tablet screens, one at 850px and below. Preserve blank specification, warranty and financing spaces so absent data does not collapse a tag. Battery and Yanmar selection mechanics are unchanged.
@@ -155,7 +155,7 @@ Change a baseline only when John requests or approves that layout change.
 
 ## Compact energy rows and optional finance (October 26, 2026)
 
-- Battery family buttons (AP Series / Pro AP Series, or 82BD / CORE as available) appear above one visible battery-model row. Family clicks only change the displayed choices; existing selected package contents remain until a model is clicked. Single-family tools use a heading or the available series button. Chargers heading sits above its single model row.
+- Outside the STIHL battery chainsaw dropdown layout, battery family buttons (AP Series / Pro AP Series, or 82BD / CORE as available) appear above one visible battery-model row. Family clicks only change the displayed choices; existing selected package contents remain until a model is clicked. Single-family tools use a heading or the available series button. Chargers heading sits above its single model row.
 - Never wrap option rows or headings. Use compact button padding, retaining all choices; allow horizontal overflow only when a narrow card cannot fit the complete row.
 - No eligible financing means no finance panel or reserved financing space; retain View All Promotions / Out-the-Door Price. This supersedes the previous reserved empty financing-window rule.
 
