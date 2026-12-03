@@ -126,3 +126,21 @@ test('active sales show red-price markup with MSRP and expired or rebate-only of
  assert.match(rebate, /class="price-values"><strong>\$479\.99/);
  for (const html of [expired, rebate]) assert.doesNotMatch(html, /on-sale|<del>/);
 });
+
+test('gas tags keep the cash discount without marking it as a sale', async () => {
+ const headings = 'SKU,Model,BrandID,PowerType,ProductType,MSRP,Active,SalePrice,SaleStartDate,SaleEndDate';
+ const row = '4244 011 1634 US,BR450,STIHL,Gas,Tool,549.99,T';
+ const offers = {cash: {lines: [{unitPrice: 539.99}], total: 574.28}, credit: {total: 584.91}};
+ for (const sale of [',0,,', ',529.99,2000-01-01,2000-12-31']) {
+  const html = await render('4244 011 1634 US', null, {'products.csv': headings + '\n' + row + sale}, 'STIHL', offers);
+  assert.match(html, /class="price-values"><strong>\$539\.99<\/strong>/);
+  assert.doesNotMatch(html, /on-sale|<del>/);
+  assert.match(html, /\$574\.28/);
+  assert.match(html, /\$584\.91/);
+ }
+
+ const active = await render('4244 011 1634 US', null, {
+  'products.csv': headings + '\n' + row + ',529.99,2020-01-01,2099-01-01'
+ }, 'STIHL', {cash: {lines: [{unitPrice: 519.99}], total: 553.01}});
+ assert.match(active, /class="price-values on-sale"><strong>\$519\.99<\/strong><span class="price-msrp">MSRP <del>\$549\.99<\/del>/);
+});

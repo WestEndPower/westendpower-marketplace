@@ -280,7 +280,7 @@
    '<div class="gas-details"><div class="gas-photo">' +
    (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
    '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
-   priceBox('Unit price', {amount, msrp, onSale: cashPrice != null ? cashPrice < msrp : sale !== null},
+   priceBox('Unit price', {amount, msrp, onSale: sale !== null},
     [priceNote], 'gas-unit-price', modelQr(product, profile, makeQr, offers)) +
    (specs.length ? '<dl aria-label="Equipment specifications">' + specs.join('') + '</dl>' : '') + '</div></div>' +
    '<section class="gas-payments" aria-live="polite">' + paymentMarkup(product, profile.id, offers) + '</section>' +
