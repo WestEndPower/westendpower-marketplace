@@ -105,7 +105,8 @@ function syncBeforeBuildBuy({brand,sourceFile,root=path.resolve(__dirname,'..'),
 
   const directory=backupRoot||path.join(process.env.USERPROFILE||os.homedir(),'Desktop','Marketplace-Brand-Backups','automatic-product-sync');
   fs.mkdirSync(directory,{recursive:true});
-  const imageCount=brand==='mitm'?require('./mitm-marketplace-images.cjs').syncMitmImages([...result.rows,...componentImageRows],sourceFile,root,directory):brand==='greenworks'?require('./greenworks-marketplace-images.cjs').syncGreenworksImages(result.rows,sourceFile,root,directory):brand==='honda'?require('./honda-marketplace-images.cjs').syncHondaImages(result.rows,sourceFile,root,directory):brand==='stihl'?require('./stihl-marketplace-images.cjs').syncStihlImages(result.rows,sourceFile,root,directory):(brand==='billygoat'?copyBillyGoatImages(result.rows,sourceFile,root,directory):0);
+  const imageCount=brand==='mitm'?require('./mitm-marketplace-images.cjs').syncMitmImages([...result.rows,...componentImageRows],sourceFile,root,directory):brand==='greenworks'?require('./greenworks-marketplace-images.cjs').syncGreenworksImages(result.rows,sourceFile,root,directory):brand==='honda'?require('./honda-marketplace-images.cjs').syncHondaImages(result.rows,sourceFile,root,directory):brand==='stihl'?require('./stihl-marketplace-images.cjs').syncStihlImages([...result.rows,...componentImageRows],sourceFile,root,directory):(brand==='billygoat'?copyBillyGoatImages(result.rows,sourceFile,root,directory):0);
+  if(brand==='stihl'&&!result.headers.includes('ImageURL')&&result.rows.some(row=>row.ImageURL))result.headers.push('ImageURL');
   const data=encode(result.headers,result.rows);
   if(data===old){
     const optionChanges=toroOptions?require('./toro-option-sync.cjs').apply(toroOptions,directory):0;
@@ -121,10 +122,13 @@ function syncBeforeBuildBuy({brand,sourceFile,root=path.resolve(__dirname,'..'),
 function sync(options){
  const root=options.root||path.resolve(__dirname,'..');
  const helper=require('./build-buy-data-sync.cjs');
- const jobs=helper.prepare(options.brand,options.sourceFile,root,{parse,encode,isPrivate,deferComponentImages:options.brand==='mitm'});
+ const jobs=helper.prepare(options.brand,options.sourceFile,root,{parse,encode,isPrivate,deferComponentImages:['mitm','stihl'].includes(options.brand)});
  const componentImageJobs=jobs.filter(job=>job.rows);
  const result=syncBeforeBuildBuy(options,componentImageJobs.flatMap(job=>job.rows));
- for(const job of componentImageJobs)job.after=encode(job.headers,job.rows);
+ for(const job of componentImageJobs){
+  if(!job.headers.includes('ImageURL')&&job.rows.some(row=>row.ImageURL))job.headers.push('ImageURL');
+  job.after=encode(job.headers,job.rows);
+ }
  const backup=options.backupRoot||path.join(process.env.USERPROFILE||os.homedir(),'Desktop','Marketplace-Brand-Backups','automatic-product-sync',new Date().toISOString().replace(/[:.]/g,'-'));
  const dataChanges=helper.apply(jobs.filter(job=>job.before!==job.after),backup);
  return {...result,changed:result.changed||dataChanges>0,buildBuyDataChanges:dataChanges};
