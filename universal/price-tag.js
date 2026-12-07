@@ -159,9 +159,13 @@
 
  function priceBox(label, price, notes, cssClass = '', action = '') {
   const sale = price?.onSale && price.amount > 0;
-  const msrp = sale && price.msrp > price.amount
-   ? '<span class="price-msrp">MSRP <del>' + money(price.msrp) + '</del></span>'
-   : '';
+  const showSaleMsrp = sale && price.msrp > price.amount;
+  const msrpAmount = money(price?.msrp);
+  let msrp = '';
+  if (showSaleMsrp) msrp = '<span class="price-msrp">MSRP <del>' + msrpAmount + '</del></span>';
+  else if (price?.showMsrp && price.msrp > 0) {
+   msrp = '<span class="price-msrp">MSRP' + (price.amount === price.msrp ? '' : ' ' + msrpAmount) + '</span>';
+  }
   const copy = '<h2>' + esc(label) + '</h2><div class="price-values' +
    (sale ? ' on-sale' : '') + '"><strong>' + money(price?.amount) + '</strong>' + msrp + '</div>' +
    notes.filter(Boolean).map(note => '<p>' + esc(note) + '</p>').join('');
@@ -265,9 +269,10 @@
   const title = prefix ? description.slice(prefix.length).trim() : description;
   const image = safeImage(product.ImageURL);
   const sale = Kit.activeSale(product), msrp = Kit.amount(product.MSRP);
-  const cashPrice = offers.cash?.lines?.[0]?.unitPrice;
-  const amount = cashPrice ?? (offers.error || offers.inventoryId ? null : (sale ?? msrp));
-  const priceNote = (cashPrice > 0 ? 'Cash / Bank Check · ' : '') + 'Before tax and any applicable setup or freight';
+  const standardPrice = [offers.credit, offers.cash]
+   .map(quote => quote?.lines?.[0]?.baseUnitPrice)
+   .find(price => Number.isFinite(price) && price > 0);
+  const amount = standardPrice ?? (offers.error || offers.inventoryId ? null : (sale ?? msrp));
   const sourceLabel = offers.error && !offers.orderable ? '' : offers.inventoryId ? 'In Stock' : 'Special Order';
   const stockLabel = [sourceLabel, offers.store].filter(Boolean).join(' · ');
   const specs = Array.from({length: 20}, (_, i) => i + 1).flatMap(i => {
@@ -280,8 +285,8 @@
    '<div class="gas-details"><div class="gas-photo">' +
    (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
    '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
-   priceBox('Unit price', {amount, msrp, onSale: sale !== null},
-    [priceNote], 'gas-unit-price', modelQr(product, profile, makeQr, offers)) +
+   priceBox('Unit price', {amount, msrp, onSale: sale !== null && amount < msrp, showMsrp: true},
+    ['Before tax and any applicable setup or freight'], 'gas-unit-price', modelQr(product, profile, makeQr, offers)) +
    (specs.length ? '<dl aria-label="Equipment specifications">' + specs.join('') + '</dl>' : '') + '</div></div>' +
    '<section class="gas-payments" aria-live="polite">' + paymentMarkup(product, profile.id, offers) + '</section>' +
    '<footer><span>West End Power Equipment</span><span>westendpower.com</span></footer>';
