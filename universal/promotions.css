@@ -18,5 +18,4 @@
 @media(max-width:600px){.wep-promo-buttons{gap:6px}.wep-promo-buttons :is(button,a){padding:8px 10px;font-size:13px}}
 #market-promotion-controls:not([hidden]) + .market-shop-nav:has(>#market-shop-tabs[hidden]):has(>#market-power-wrap[hidden]){display:none}
 
-#market-app[data-promotion-results] :is(.market-top,.market-sidebar,.market-mobile-filter-toggle,.market-mobile-filter-backdrop){display:none!important}
-#market-app[data-promotion-results] .market-layout{grid-template-columns:minmax(0,1fr)}
+#market-app[data-promotion-results] :is(.market-top,.market-mobile-context){display:none!important}
