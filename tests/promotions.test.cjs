@@ -3,40 +3,46 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const p=require('../universal/promotions.js'),{parse,isPrivate}=require('../scripts/marketplace-sync.cjs');
 const base={SKU:'72530',Active:'T',BrandID:'TORO',MSRP:'18000',SalePrice:'16999',FinancingEligible:'T',FleetEligible:'T'};
 const program={Active:'T',Public:'T',Display:'T',BrandID:'TORO',APR:'0',TermMonths:'60',StartDate:'2026-11-01',EndDate:'2027-01-31',Group_ALL_TORO:'T'};
-test('promotion result links go back to category tiles and shopping controls filter in place on all routes',async()=>{
+test('promotion types switch in place within the standard shopping filters on all routes',async()=>{
  const vm=require('node:vm');
  for(const file of ['universal/marketplace.js','shop-by-product.html','shop-by-brand.html']){
-  const source=fs.readFileSync(path.resolve(__dirname,'..',file),'utf8'),start=source.indexOf('  function promotionResults(){'),end=source.indexOf('  function marketplaceRowMatches(',start);
-  const state={promoOnly:true,promoView:'dealer',category:'Mowers',subcategory:'Zero-Turns',brand:new Set(['TORO']),deck:'52'};
-  const attrs=new Map(),renders=[],host={append(){}};
-  const nodes={'#market-app':{toggleAttribute:(name,value)=>attrs.set(name,value)},'#market-promotion-controls':host};
-  let settings,loaded=0;
-  const api=vm.runInNewContext(source.slice(start,end)+';({renderPromotionControls,toggleGroupPromotions,groupPromotionControl});',{
-   state,DATA:{inventoryByBrand:new Map()},$:selector=>nodes[selector],
-   document:{body:{classList:{remove(){}}}},window:{WestEndPromotions:{renderControls:(_host,_view,_change,options)=>{settings=options;}}},
-   syncMarketplaceUrl:()=>renders.push('url'),renderTopFilters:()=>renders.push('top'),renderSidebar:()=>renders.push('sidebar'),
-   filterFamilies:()=>renders.push('products'),track(){},ensurePromotionPrograms:async()=>{loaded++;}
+  const source=fs.readFileSync(path.resolve(__dirname,'..',file),'utf8');
+  const start=source.indexOf('  function groupPromotionControl(){'),end=source.indexOf('  function marketplaceRowMatches(',start);
+  const state={promoOnly:false,promoView:'group',category:'Mowers',subcategory:'Zero-Turns',brand:new Set(['TORO']),deck:'52'};
+  const host={append(){}},refreshes=[];
+  let options,change,loaded=0;
+  const api=vm.runInNewContext(source.slice(start,end)+';({applyShoppingPromotion,renderPromotionControls,groupPromotionControl});',{
+   state,DATA:{inventoryByBrand:new Map()},$:()=>host,
+   window:{WestEndPromotions:{renderControls:(_host,_view,callback,settings)=>{change=callback;options=settings;}}},
+   syncMarketplaceUrl:push=>refreshes.push(push),renderTopFilters(){},renderSidebar(){},filterFamilies(){},track(){},
+   ensurePromotionPrograms:async()=>{loaded++;}
   });
-  api.renderPromotionControls();
-  assert.equal(attrs.get('data-promotion-results'),true,file);
-  assert.equal(settings.categoryLinks,true,file);
-  await api.toggleGroupPromotions();api.renderPromotionControls();
-  assert.equal(state.promoView,'group',file);assert.equal(state.promoOnly,true,file);
-  assert.deepEqual([state.category,state.subcategory,[...state.brand],state.deck],['Mowers','Zero-Turns',['TORO'],'52'],file);
-  assert.equal(host.hidden,true,file);assert.equal(attrs.get('data-promotion-results'),false,file);
+  api.renderPromotionControls();assert.equal(host.hidden,true,file);
+  await api.applyShoppingPromotion('group');api.renderPromotionControls();
+  assert.equal(host.hidden,false,file);assert.equal(options.groupOption,true,file);
+  await change('dealer');assert.equal(state.promoView,'dealer',file);
   assert.match(api.groupPromotionControl(),/aria-pressed="true"/);
-  assert.equal(loaded,1);assert.ok(renders.includes('products'),file);
-  await api.toggleGroupPromotions();assert.equal(state.promoOnly,false,file);
+  assert.deepEqual([state.category,state.subcategory,[...state.brand],state.deck],['Mowers','Zero-Turns',['TORO'],'52'],file);
+  await change('zero');assert.equal(loaded,2,file);
+  await api.applyShoppingPromotion('');api.renderPromotionControls();
+  assert.equal(host.hidden,true,file);assert.equal(state.promoOnly,false,file);
+  assert.deepEqual(refreshes,[true,true,true,true],file);
+  const top=source.slice(source.indexOf('  function renderTopFilters(){'));
+  assert.doesNotMatch(top.slice(0,top.indexOf('    const compactFilters=')),/if\(promotionResults\(\)\)/,file);
  }
 });
-test('each promotion result pill returns to the corresponding image grid',()=>{
+test('the shopping promotion row adds All Promotions without changing the landing page buttons',async()=>{
  const vm=require('node:vm');
- const element=()=>({children:[],append(child){this.children.push(child);},replaceChildren(){this.children=[];},setAttribute(){}});
+ const element=()=>({dataset:{},children:[],append(child){this.children.push(child);},replaceChildren(){this.children=[];},setAttribute(){}});
  const window={},document={createElement:element};
  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../universal/promotions.js'),'utf8'),{window,document,URLSearchParams});
- const host=element();
- window.WestEndPromotions.renderControls(host,'dealer',null,{dealerAvailable:true,categoryLinks:true});
- assert.deepEqual(host.children[0].children.map(child=>child.href),['promotions.html','promotions.html?promo=sale','promotions.html?promo=zero','promotions.html?promo=coming','promotions.html?promo=dealer']);
+ const host=element();let selected;
+ window.WestEndPromotions.renderControls(host,'dealer',value=>{selected=value;},{dealerAvailable:true,groupOption:true});
+ const pills=host.children[0].children;
+ assert.deepEqual(pills.map(child=>child.textContent),['All Promotions','Sale / Discount','0% Financing','Coming Soon','Dealer Specials']);
+ await pills[0].onclick();assert.equal(selected,'group');
+ window.WestEndPromotions.renderControls(host,'',()=>{},{dealerAvailable:true});
+ assert.equal(host.children[0].children.length,4);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T'},'group'),true);
  assert.equal(p.matches({...base,RebateToCustomer:'100'},'group'),true);
  assert.equal(p.matches({...base,PromotionZeroFinance:'F'},'group'),false);
