@@ -45,10 +45,10 @@ test('the shopping promotion row adds All Promotions without changing the landin
  assert.equal(host.children[0].children.length,4);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T'},'group'),true);
  assert.equal(p.matches({...base,RebateToCustomer:'100'},'group'),true);
- assert.equal(p.matches({...base,PromotionZeroFinance:'F'},'group'),false);
+ assert.equal(p.matches({...base,SalePrice:'0',PromotionZeroFinance:'F'},'group'),false);
 });
 test('rebates roll from coming to current at Eastern midnight and expire after their inclusive end date',()=>{
- const row={...base,RebateToCustomer:'1000',RebateStartDate:'2026-11-01',RebateEndDate:'2027-01-31'};
+ const row={...base,SalePrice:'0',RebateToCustomer:'1000',RebateStartDate:'2026-11-01',RebateEndDate:'2027-01-31'};
  assert.equal(p.matches(row,'coming',[],'2026-10-31'),true);assert.equal(p.matches(row,'current',[],'2026-10-31'),false);
  assert.equal(p.matches(row,'current',[],'2026-11-01'),true);assert.equal(p.matches(row,'coming',[],'2026-11-01'),false);
  assert.equal(p.matches(row,'current',[],'2027-01-31'),true);assert.equal(p.matches(row,'current',[],'2027-02-01'),false);
@@ -61,9 +61,9 @@ test('expiring soon includes only active offers ending in the current calendar m
  assert.equal(p.matches({...row,RebateEndDate:'2026-11-02'},'expiring',[],'2026-10-31'),false);
 });
 test('MAP fallback, dealer-only rebates, zero and invalid dates never invent promotions',()=>{
- assert.equal(p.matches(base,'current',[],'2026-10-31'),false);
- for(const RebateToCustomer of ['', '0', '#VALUE!'])assert.equal(p.matches({...base,RebateToCustomer,RebateToDealer:'100'},'current',[],'2026-10-31'),false);
- for(const date of ['#VALUE!','00-Jan-00','2026-02-30'])assert.equal(p.matches({...base,RebateToCustomer:'100',RebateStartDate:date},'current',[],'2026-10-31'),false);
+ assert.equal(p.matches({...base,SalePrice:base.MSRP},'current',[],'2026-10-31'),false);
+ for(const RebateToCustomer of ['', '0', '#VALUE!'])assert.equal(p.matches({...base,SalePrice:'0',RebateToCustomer,RebateToDealer:'100'},'current',[],'2026-10-31'),false);
+ for(const date of ['#VALUE!','00-Jan-00','2026-02-30'])assert.equal(p.matches({...base,SalePrice:'0',RebateToCustomer:'100',RebateStartDate:date},'current',[],'2026-10-31'),false);
  assert.equal(p.matches({...base,SaleStartDate:'2026-11-01',SaleEndDate:'2026-10-31'},'current',[],'2026-10-31'),false);
  assert.equal(p.matches({...base,SaleStartDate:'2026-10-01',SaleEndDate:'2026-10-31'},'current',[],'2026-10-31'),true);
 });
@@ -74,8 +74,8 @@ test('0% finance requires public active matching programs; SKU exclusion wins an
  assert.equal(p.financeMatches(base,{...program,Group_ALL_TORO:'F',72530:'T'}),true);
 });
 test('financing alone cannot qualify categories or SKUs for any dated promotion view',()=>{
- for(const [view,day] of [['coming','2026-10-31'],['current','2026-11-01'],['expiring','2027-01-01']])assert.equal(p.matches(base,view,[program],day),false);
- const row={...base,RebateToCustomer:'1000',RebateStartDate:'2026-10-01',RebateEndDate:'2026-10-31'};
+ for(const [view,day] of [['coming','2026-10-31'],['current','2026-11-01'],['expiring','2027-01-01']])assert.equal(p.matches({...base,SalePrice:'0'},view,[program],day),false);
+ const row={...base,SalePrice:'0',RebateToCustomer:'1000',RebateStartDate:'2026-10-01',RebateEndDate:'2026-10-31'};
  assert.equal(p.matches(row,'current',[program],'2026-10-31'),true);
  assert.equal(p.matches(row,'expiring',[program],'2026-10-31'),true);
  assert.equal(p.matches(row,'coming',[program],'2026-10-31'),false);
@@ -136,7 +136,7 @@ test('Sale / Discount includes active public sale prices and customer rebates ac
  assert.equal(p.matches(sale,'sale',[],day),true);
  assert.equal(p.matches({...sale,SaleStartDate:'2026-12-10'},'sale',[],day),false);
  assert.equal(p.matches({...sale,BrandID:'STIHL',SalePrice:'0',RebateToCustomer:'100',RebateStartDate:'2026-12-01'},'sale',[],day),true);
- assert.equal(p.matches({...sale,BrandID:'HONDA',SaleStartDate:'',SaleEndDate:''},'sale',[],day),false);
+ assert.equal(p.matches({...sale,BrandID:'HONDA',SaleStartDate:'',SaleEndDate:''},'sale',[],day),true);
  assert.equal(p.matches({...sale,SalePrice:'0',MinimumDealerProfit:'100'},'sale',[],day),false);
 });
 
@@ -178,4 +178,43 @@ test('older Promotions URLs open the same shopping page with the requested promo
   assert.equal(target.pathname,'/westendpower-marketplace/shop-by-product.html');
   assert.equal(target.search,expected);
  }
+});
+
+test('manufacturer offers at listed MSRP qualify only during a complete published promotion window',()=>{
+ const kits=[['GA01 011 6911 US','119.99'],['GA05 011 6911 US','219.99'],['GA04 011 6911 US','389.99']];
+ for(const [SKU,MSRP] of kits){
+  const kit={...base,BrandID:'STIHL',ProductType:'Kit',SKU,MSRP,SalePrice:MSRP,SaleStartDate:'2026-10-01',SaleEndDate:'2026-12-31'};
+  assert.equal(p.matches(kit,'coming',[],'2026-09-30'),true);
+  assert.equal(p.matches(kit,'sale',[],'2026-10-01'),true);
+  assert.equal(p.matches(kit,'group',[],'2026-12-31'),true);
+  assert.equal(p.matches(kit,'sale',[],'2027-01-01'),false);
+  assert.equal(p.matches({...kit,SaleStartDate:''},'sale',[],'2026-12-08'),false);
+  assert.equal(p.matches({...kit,SaleEndDate:'1900-01-00'},'sale',[],'2026-12-08'),false);
+  assert.equal(p.matches({...kit,SalePrice:'0'},'sale',[],'2026-12-08'),false);
+  assert.match(p.offerLabels(kit,'coming',[],'2026-09-30')[0],/^Promotion price \$/);
+ }
+});
+
+test('active public price cuts qualify without a date and expired price cuts do not',()=>{
+ const day='2026-12-08';
+ assert.equal(p.matches(base,'sale',[],day),true);
+ assert.equal(p.matches({...base,SaleEndDate:'2026-12-07'},'sale',[],day),false);
+ assert.equal(p.matches({...base,SalePrice:base.MSRP},'sale',[],day),false);
+});
+
+test('battery package savings use the actual quantities and current individual public prices',()=>{
+ require('../universal/package-components.js');
+ const day='2026-12-08';
+ const tool={BrandID:'STIHL',SKU:'TOOL',Active:'T',Model:'Test',ProductType:'Tool',MSRP:'100'};
+ const kit={...tool,SKU:'KIT',PowerType:'Battery',ProductType:'Kit',MSRP:'175'};
+ const battery={SKU:'BATTERY',Active:'T',MSRP:'35',SalePrice:'30'};
+ const charger={SKU:'CHARGER',Active:'T',MSRP:'30'};
+ const packageRow={ParentSKU:'KIT',ToolSKU:'TOOL',BatterySKU1:'BATTERY',BatteryQty1:'2',ChargerSKU1:'CHARGER'};
+ const products=[tool,kit];
+ p.indexBatteryKits(products,{STIHL:{packages:[packageRow],batteries:[battery],chargers:[charger]}});
+ assert.equal(p.matches(kit,'sale',[],day),true);
+ assert.equal(p.matches(kit,'coming',[],day),false);
+ battery.SalePrice='20';
+ assert.equal(p.matches(kit,'sale',[],day),false);
+ assert.equal(p.matches({...kit,SKU:'INCOMPLETE'},'sale',[],day),false);
 });
