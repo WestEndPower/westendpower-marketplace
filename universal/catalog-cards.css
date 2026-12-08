@@ -132,7 +132,7 @@
 #market-app .wep-restored-card .pp-price-select{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px;width:100%;border:0;background:transparent;color:#24342a;padding:2px 0;font:800 12px/1.3 Arial,sans-serif;cursor:pointer;text-align:left}
 #market-app .wep-restored-card .pp-price-select>span:first-child{white-space:nowrap}
 #market-app .wep-restored-card .pp-price-select small{font:700 9px/1.3 Arial,sans-serif;color:#647168;margin-left:3px}
-#market-app .wep-restored-card .pp-prices{display:inline-flex;gap:5px;align-items:baseline;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
+#market-app .wep-restored-card .pp-prices{display:inline-flex;gap:5px 14px;align-items:baseline;flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
 #market-app .wep-restored-card .pp-prices strong{color:#c8102e;font:800 19px/1.25 Arial,sans-serif;white-space:nowrap}
 #market-app .wep-restored-card .pp-prices del{font:700 11px/1.25 Arial,sans-serif;color:#666;white-space:nowrap}
 #market-app .wep-restored-card .pp-package-select{display:block;width:100%;border:0;background:transparent;padding:0 0 4px;color:#245f35;font:800 12px/1.3 Arial,sans-serif;cursor:pointer;text-align:center}
@@ -398,3 +398,5 @@
 .pp-selected-inventory .pp-stock-location{display:flex;align-items:center;gap:12px;border-top:1px solid #ccd9cd;padding:10px 0}.pp-selected-inventory .pp-stock-location>strong{flex:0 0 95px;font-size:14px}.pp-selected-inventory .pp-stock-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0}.pp-selected-inventory .pp-stock-actions a{padding:7px 10px;border:1px solid #9ebda7;border-radius:5px;color:#155d2d;text-decoration:none;font-size:13px}.pp-selected-inventory .pp-stock-locations{margin-bottom:12px}@media(max-width:480px){.pp-selected-inventory .pp-stock-location{align-items:flex-start;gap:7px}.pp-selected-inventory .pp-stock-location>strong{flex-basis:83px}.pp-selected-inventory .pp-stock-actions{gap:6px}.pp-selected-inventory .pp-stock-actions a{padding:8px 5px;font-size:12px}}
 
 .pp-selected-inventory .pp-stock-description{font-size:13px;line-height:1.45;margin:0 0 10px;color:#4c5c51}
+
+#market-app .wep-restored-card .market-card-action-row a.pp-add-cart{display:flex;align-items:center;justify-content:center;gap:4px;text-decoration:none}

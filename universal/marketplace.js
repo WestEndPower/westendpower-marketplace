@@ -33,7 +33,7 @@
     availability: new Set(),
     buyOnline: false,
     promoOnly: false,
-    promoView: 'current',
+    promoView: 'sale',
     search: '',
     specFilters: new Map(),
     seriesModelOpen: false,
@@ -318,7 +318,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
   function renderComponentNavigation(){
     for(const host of [$('#market-context'),$('#market-mobile-context')].filter(Boolean)){
       host.querySelector('.wep-component-nav')?.remove();
-      const html=componentNavigation(),promos=host.querySelector('[data-compact-action="promos"]');if(html){if(promos)promos.insertAdjacentHTML('beforebegin',html);else (host.querySelector('.wep-filter-top')||host).insertAdjacentHTML('beforeend',html);}
+      const html=componentNavigation(),promos=host.querySelector('.market-promotions-link');if(html){if(promos)promos.insertAdjacentHTML('beforebegin',html);else (host.querySelector('.wep-filter-top')||host).insertAdjacentHTML('beforeend',html);}
     }
   }
   let equipmentBrowseState=null;
@@ -639,12 +639,12 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
   function compactButtonStyle(active,disabled,header){
     return 'padding:4px 7px;min-height:28px;border:1px solid '+(header?'#d4e8d9':'#9ebda7')+';border-radius:5px;font:inherit;font-size:11px;font-weight:800;white-space:nowrap;background:'+(active?'#d5efdc':header?'#fff':'#f7faf8')+';color:#155d2d;cursor:'+(disabled?'default':'pointer')+';opacity:'+(disabled&&!active?'.45':'1');
   }
-  function compactHeaderOptions(f){
+  function compactHeaderOptions(f,fixed){
     if(!isCompactTractor(f))return '';
-    const flags=compactFlags(selectedPriceVariant(f));
+    const flags=compactFlags(fixed||selectedPriceVariant(f));
     return '<div class="market-factory-options" style="text-align:center;margin:8px 0"><div class="market-package-row-label">Factory Installed</div><span role="group" aria-label="Factory-installed options" style="display:inline-flex;gap:4px;justify-content:center;flex-wrap:wrap">'+compactFields.map(([label],i)=>{
-      const offered=compactVariants(f).some(v=>compactFlags(v)[i]);if(!offered||(selectedStock(f)&&!flags[i]))return '';
-      const candidate=compactOptionCandidate(f,i),disabled=!candidate;
+      const offered=fixed?flags[i]:compactVariants(f).some(v=>compactFlags(v)[i]);if(!offered||(selectedStock(f)&&!flags[i]))return '';
+      const candidate=fixed?null:compactOptionCandidate(f,i),disabled=!candidate;
       if(!flags[i]&&!candidate)return '';
       const title=disabled?(flags[i]?label+' included on this model':label+' is not listed with these tires'):(flags[i]?'Remove ':'Select ')+label;
       return '<button type="button" data-compact-family="'+esc(f.key)+'" data-compact-option="'+i+'" aria-pressed="'+flags[i]+'" title="'+esc(title)+'" '+(disabled?'disabled ':'')+'style="'+compactButtonStyle(flags[i],disabled,true)+'">'+label+'</button>';
@@ -665,13 +665,13 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const descriptions={'R-1':'Agricultural tire','R-3':'Turf tire','R-4':'Industrial tire','Hybrid':'Mixed tread design'};
     return '<details class="market-tire-guide" style="position:relative;text-align:left;font-size:11px"><summary style="cursor:pointer;text-align:center;color:#176c34;font-weight:800;padding:5px" aria-label="Tire guide">Guide</summary><div style="position:absolute;z-index:40;right:0;top:100%;width:300px;max-width:75vw;padding:12px;border:1px solid #9ebda7;border-radius:8px;background:white;color:#24342a;box-shadow:0 5px 20px #0003"><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;text-align:center">'+compactTires.map(([code])=>'<div>'+compactTreadSvg(code)+'<div style="font-weight:900">'+code+'</div><div>'+descriptions[code]+'</div></div>').join('')+'</div><p style="font-size:10px;line-height:1.4;margin:9px 0 0">Illustrative tread patterns. Actual tires vary by model. Selectable choices match the listed tractor configuration.</p><a href="https://www.yanmar.com/eu/agri/wp-content/uploads/sites/12/2023/02/EN_SA221_424_OPERATORS-MANUAL_WEB_LR.pdf" target="_blank" rel="noopener" style="font-size:10px;color:#176c34">YANMAR tire terminology</a> · <a href="https://www.titan-intl.com/r14t" target="_blank" rel="noopener" style="font-size:10px;color:#176c34">Hybrid tire example</a></div></details>';
   }
-  function compactTireMarkup(f){
+  function compactTireMarkup(f,fixed){
     if(!isCompactTractor(f))return '';
-    const selected=selectedPriceVariant(f),tire=compactTire(selected),flags=compactFlags(selected);
-    const offered=compactTires.filter(([code])=>selectedStock(f)?code===tire:compactVariants(f).some(v=>compactTire(v)===code));
+    const selected=fixed||selectedPriceVariant(f),tire=compactTire(selected);
+    const offered=compactTires.filter(([code])=>(fixed||selectedStock(f))?code===tire:compactVariants(f).some(v=>compactTire(v)===code));
     const extra=tire&&!compactTires.some(([code])=>code===tire)?[[tire]]:[];
     return '<div class="market-compact-tires" style="margin:7px 0;text-align:center"><div class="market-compact-tire-label"><div class="market-package-row-label">Tires</div>'+compactTireGuide(f)+'</div><div role="group" aria-label="Tire options" style="display:flex;justify-content:center;gap:4px;flex-wrap:wrap">'+offered.concat(extra).map(([code])=>{
-      const active=code===tire,candidate=compactTireCandidate(f,code),disabled=!candidate;
+      const active=code===tire,candidate=fixed?null:compactTireCandidate(f,code),disabled=!candidate;
       return '<button type="button" data-compact-family="'+esc(f.key)+'" data-compact-tire="'+esc(code)+'" aria-pressed="'+active+'" '+(disabled?'disabled ':'')+'title="'+esc(disabled?'Not listed with the selected factory options':'Select '+code+' tires')+'" style="'+compactButtonStyle(active,disabled,false)+'">'+esc(code)+'</button>';
     }).join('')+'</div>'+'</div>';
   }
@@ -714,11 +714,11 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const description=names.length>1?names.slice(0,-1).join(', ')+' and '+names[names.length-1]:names[0]||'';
     return (clean(unit.variant.model)||clean(f.model))+(description?' with '+description:'');
   }
-  function stockHeaderMarkup(f,variant){
-    const choices=stockChoices(f),stock=selectedStock(f);
+  function stockHeaderMarkup(f,variant,dealer){
+    const choices=dealer?[]:stockChoices(f),stock=dealer?null:selectedStock(f);
     const action=choices.length||stock?'data-stock-toggle="'+esc(f.key)+'"':'data-pp-inventory';
     const row=(variant||selectedPriceVariant(f)).marketplaceRow||{};
-    const stocked=num(row.QtyDanbury)>0||num(row.QtyNewMilford)>0;
+    const stocked=!!dealer?.unit||num(row.QtyDanbury)>0||num(row.QtyNewMilford)>0;
     const label=stock?'Build / Order':choices.length?'In-Stock ('+choices.length+')':stocked?'Stocked':'Check Availability';
     return '<button type="button" '+action+' data-stock-label="'+esc(label)+'" style="margin-left:auto;padding:5px 9px;border:1px solid #9ebda7;border-radius:5px;background:#fff;color:#155d2d;font-size:12px;font-weight:800;cursor:pointer">'+label+'</button>';
   }
@@ -884,11 +884,11 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
   }
   document.addEventListener('visibilitychange',()=>{if(!document.hidden){financeCardObserver?.disconnect();observeCardFinance();}});
 
-  function cardFinanceMarkup(f,buildHref){
-    const key=financeSummaryKey(f),url=new URL(buildHref||catalogBuildUrl(f));url.hash='';
+  function cardFinanceMarkup(f,buildHref,msrpOnly=false){
+    const key=msrpOnly?'':financeSummaryKey(f),url=new URL(buildHref||catalogBuildUrl(f));url.hash='';
     const bottom=new URL(url);bottom.hash='wep-itemized-quote';
     const links='<div class="market-card-price-links"><a class="market-payment-options" target="_blank" rel="noopener noreferrer" href="'+esc(url.href)+'">View All Promotions</a><a class="market-payment-options" target="_blank" rel="noopener noreferrer" href="'+esc(bottom.href)+'">Out-the-Door Price</a></div>';
-    if(!key || /\|$/.test(key))return links;
+    if(!key || /\|$/.test(key)||selectedStock(f))return links;
     const summary=DATA.financeSummaryCache.get(key);
     if(!summary||summary.none)return (!summary?'<div class="market-finance-pending" role="status">Updating financing…</div>':'')+links;
     return '<div class="market-card-finance"><div class="market-card-finance-apr">'+esc(summary.aprLabel)+' for '+esc(summary.termMonths)+' Months</div>'+'<div class="market-card-finance-payment"><strong>'+money(summary.monthly)+'<span> per Month (est.)</span></strong></div>'+'<div class="market-card-finance-down"'+(summary.requiredDown>0?'':' aria-hidden="true"')+'>'+(summary.requiredDown>0?money(summary.requiredDown)+' required down':'&nbsp;')+'</div>'+((summary.expirationLabel||((isCompactTractor(f)||window.WestEndEquipmentPackages?.tool(f))&&summary.rebateCompatible===false))?'<div class="market-card-finance-note">'+esc(summary.expirationLabel||'')+((isCompactTractor(f)||window.WestEndEquipmentPackages?.tool(f))&&summary.rebateCompatible===false?' <span class="market-card-finance-rebate">(In lieu of customer rebate)</span>':'')+'</div>':'')+links+'</div>';
@@ -896,14 +896,14 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
   async function requestMarketplaceFinanceSummary(f){
     const key=financeSummaryKey(f);
-    if(!key || /\|$/.test(key) ||
+    if((state.promoOnly&&state.promoView==='dealer') || !key || /\|$/.test(key) || selectedStock(f) ||
        DATA.financeSummaryCache.has(key) ||
        DATA.financeSummaryPending.has(key)){
       return;
     }
 
     const variant=marketplaceFinanceVariant(f);
-    const sku=clean(variant.sku),quantity=selectedPriceQuantity(f),row=selectedPaymentRow(variant),inventoryId=selectedInventoryId(f),stock=selectedStock(f);
+    const sku=clean(variant.sku),quantity=selectedPriceQuantity(f),row=selectedPaymentRow(variant),inventoryId='';
     const brandId=clean(f.brand).toUpperCase();
 
     const request=(async()=>{
@@ -935,7 +935,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         const publishedDown=window.WestEndPayments.programMinimumDown(program,publishedTotal);
         const publishedFinanced=Math.max(publishedTotal-publishedDown,0)+summary.applicationFee;
         const displaySummary={...summary,requiredDown:publishedDown,monthly:window.WestEndPayments.monthlyPayment(publishedFinanced,summary.apr,summary.termMonths)};
-        DATA.financeSummaryCache.set(key,stock?summary:displaySummary);
+        DATA.financeSummaryCache.set(key,displaySummary);
       }catch(error){
         if(error.name==='AbortError')return;
         console.warn('Marketplace finance summary unavailable for '+key,error);
@@ -1187,26 +1187,50 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       .join(' + ');
   }
   function marketplaceRowHasPromo(row){
+    if(state.promoView==='dealer'){
+      const item=inventorySkuSet(row.BrandID||row.BrandName).get(skuKey(row.SKU));
+      return item?.dealerSpecial===true||Boolean(item?.selections?.some(unit=>unit.dealerSpecial===true));
+    }
     return window.WestEndPromotions.matches(row,state.promoView,DATA.promotionFinance||[]);
   }
 
-  async function ensurePromotionPrograms(view=state.promoView){
+  async function ensurePromotionPrograms(){
     if(!DATA.promotionProgramsRequest){
-      DATA.promotionProgramsRequest=(view==='zero'?window.WestEndPromotions.loadFinanceCatalog(DATA.products):window.WestEndPromotions.loadProgramCatalog(DATA.products)).then(()=>{DATA.promotionProgramsError=false;}).catch(()=>{DATA.promotionProgramsError=true;});
+      DATA.promotionProgramsRequest=window.WestEndPromotions.loadFinanceCatalog(DATA.products).then(()=>{DATA.promotionProgramsError=false;}).catch(()=>{DATA.promotionProgramsError=true;});
     }
     await DATA.promotionProgramsRequest;
   }
 
+  function groupPromotionControl(){
+    const active=state.promoOnly;
+    return '<button type="button" class="market-chip market-promotions-link'+(active?' active':'')+'" data-group-promotions aria-pressed="'+active+'">Promotions</button>';
+  }
+
   function renderPromotionControls(){
     let host=$('#market-promotion-controls');
+    if(!host&&!state.promoOnly)return;
     if(!host){host=document.createElement('section');host.id='market-promotion-controls';$('.market-shop-nav').before(host);}
     host.hidden=!state.promoOnly;
     if(!state.promoOnly)return;
-    window.WestEndPromotions.renderControls(host,state.promoView,value=>{
-      const target=new URL('promotions.html?'+new URLSearchParams({promo:value}),document.baseURI||location.href).href;location.href=window.WEPCartHandoff?.url(target)||target;
-    });
-    const back=document.createElement('a');back.href='promotions.html?promo='+state.promoView;back.textContent='← Promotion categories';back.className='wep-promo-note';host.append(back);
-    if(DATA.promotionProgramsError&&['zero','responders','fleet'].includes(state.promoView)){const note=document.createElement('p');note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
+    window.WestEndPromotions.renderControls(host,state.promoView,applyShoppingPromotion,{groupOption:true,dealerAvailable:[...DATA.inventoryByBrand.values()].some(inventory=>inventory.dealerSpecialsReady===true)});
+    if(DATA.promotionProgramsError&&state.promoView==='zero'){const note=document.createElement('p');note.className='wep-promo-note';note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
+  }
+
+  async function applyShoppingPromotion(view){
+    state.promoOnly=Boolean(view);
+    state.promoView=view||'group';
+    syncMarketplaceUrl(true);
+    renderTopFilters();
+    renderSidebar();
+    filterFamilies();
+    track('marketplace_promos');
+    if(view!=='group'&&view!=='zero')return;
+    await ensurePromotionPrograms();
+    if(state.promoOnly&&state.promoView===view){
+      renderTopFilters();
+      renderSidebar();
+      filterFamilies();
+    }
   }
 
   function marketplaceRowMatches(
@@ -1343,17 +1367,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     );
   }
 
-  function marketplacePromoAvailable(){
-    return (DATA.products||[]).some(row=>
-      marketplaceRowMatches(
-        row,
-        {
-          ignorePromo:true
-        }
-      ) &&
-      marketplaceRowHasPromo(row)
-    );
-  }
   function marketplaceRowsForGroup(group){
     return (DATA.products||[]).filter(row=>
       marketplaceRowMatches(
@@ -1442,8 +1455,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(compactFilters){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
-      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),promoAvailable:marketplacePromoAvailable(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,options),
-        hosts:[context,$('#market-mobile-context')],changed(action){renderTopFilters();renderSidebar();filterFamilies();if(action==='promos')track('marketplace_promos',{active:state.promoOnly});}});
+      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),promotionControl:groupPromotionControl(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
+        hosts:[context,$('#market-mobile-context')],changed(){renderTopFilters();renderSidebar();filterFamilies();}});
       widthHost.hidden=true;widthHost.innerHTML='';renderComponentNavigation();return;
     }
 
@@ -1543,7 +1556,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         : [];
 
     const packageChoices=marketplacePackageChoices();
-    const promoAvailable=marketplacePromoAvailable();
 
     contextPanel.hidden = !(
       state.category ||
@@ -1551,7 +1563,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       seriesValues.length ||
       modelValues.length ||
       packageChoices.length ||
-      promoAvailable ||
       state.promoOnly
     );
 
@@ -1589,18 +1600,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
             'All Models' +
           '</button>' +
 
-          (
-            promoAvailable || state.promoOnly
-              ? (
-                '<button type="button" ' +
-                  'class="market-chip market-promo-chip' +
-                    (state.promoOnly ? ' active' : '') +
-                  '" data-package-promo="1">' +
-                  'Promos' +
-                '</button>'
-              )
-              : ''
-          ) +
+          groupPromotionControl() +
 
           '<button type="button" ' +
             'class="market-chip' +
@@ -2158,13 +2158,13 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     return compactVariants(f).filter(v=>!compactFlags(v).some(Boolean)&&v.price>0)
       .sort((a,b)=>Number(compactTire(a)!==(fixedIdentity?'R-4':compactTire(current)))-Number(compactTire(b)!==(fixedIdentity?'R-4':compactTire(current)))||a.msrp-b.msrp)[0]||null;
   }
-  function compactPriceBoxes(f,current){
-    const base=compactBaseVariant(f,current);
-    const attached=compactFlags(current).some(Boolean),locked=!!selectedStock(f);
-    const amount=(v,msrpOnly=false)=>{const offer=msrpOnly?null:promoInfo(v),sale=offer?.type==='sale';return '<span class="pp-prices">'+(sale?'<del>'+money(offer.regular)+'</del>':'')+'<strong>'+money(sale?offer.price:v.msrp||v.price)+'</strong></span>';};
+  function compactPriceBoxes(f,current,fixed=false){
+    const base=fixed?null:compactBaseVariant(f,current);
+    const attached=compactFlags(current).some(Boolean),locked=fixed||!!selectedStock(f);
+    const amount=(v,msrpOnly=false)=>{const offer=(fixed||msrpOnly)?null:promoInfo(v),sale=offer?.type==='sale';return '<span class="pp-prices">'+(sale?'<del>'+money(offer.regular)+'</del>':'')+'<strong>'+money(sale?offer.price:v.msrp||v.price)+'</strong></span>';};
     const control=(v,pressed,extra,label)=>'<button type="button" class="pp-price-select'+extra+'" data-compact-family="'+esc(f.key)+'" data-compact-sku="'+esc(v.sku)+'" aria-pressed="'+pressed+'" '+(locked?'disabled ':'')+'><span>'+esc(label)+'</span>'+amount(v,label==='Package MSRP:')+'</button>';
     return '<div class="pp-box pp-compact-base'+(!attached?' pp-selected':'')+'" data-pp-box="tool">'+control(base||current,!attached,'',clean(f.brand)+' Base Price:')+'</div>'+
-      '<div class="pp-box pp-package pp-compact-package'+(attached||!base?' pp-selected':'')+'" data-pp-box="package">'+control(current,attached||!base,' pp-package-total','Package MSRP:')+stockUnitMarkup(f)+compactHeaderOptions(f)+compactTireMarkup(f)+'</div>';
+      '<div class="pp-box pp-package pp-compact-package'+(attached||!base?' pp-selected':'')+'" data-pp-box="package">'+control(current,attached||!base,' pp-package-total','Package MSRP:')+(fixed?'':stockUnitMarkup(f))+compactHeaderOptions(f,fixed?current:null)+compactTireMarkup(f,fixed?current:null)+'</div>';
   }
 
   function pricePanel(label,v,isPackage,f,variantGroup,hideInventory=false){
@@ -2276,8 +2276,34 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const url=new URL(paymentSelectionUrl(f));url.pathname=url.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');return url.href;
   }
   function catalogSpecs(f){const v=selectedPriceVariant(f);return Object.entries(v.specs||f.specs||{}).filter(([,value])=>clean(value)).slice(0,4);}
+  const dealerOfferKeys=new Map();
+  function dealerOffers(f){
+    const offers=[],inventory=inventorySkuSet(f.brand);
+    for(const variant of relevantVariants(f)){
+      const data=inventory.get(skuKey(variant.sku));
+      const units=(data?.selections||[]).filter(unit=>unit.dealerSpecial===true);
+      const choices=units.length?units:data?.dealerSpecial===true?[null]:[];
+      for(const unit of choices){
+        const params=new URLSearchParams({brand:f.brand,sku:variant.sku,quantity:'1',return:(window.WEPGeneratedCatalog?location.origin:'')+location.pathname+location.search});
+        if(unit?.unitRef)params.set('unit',unit.unitRef);
+        else if(unit?.selectionId)params.set('inventoryId',unit.selectionId);
+        else params.set('stockChoice','orderable');
+        const url=new URL('product-options.html',document.baseURI||location.href);
+        url.search=params.toString();
+        offers.push({key:skuKey(variant.sku)+'|'+clean(unit?.selectionId),variant,unit,url:url.href});
+      }
+    }
+    return offers;
+  }
+
   function card(f){
-    if(window.WestEndMarketplaceCard)return window.WestEndMarketplaceCard.render(f,{imagePriority:DATA.filtered[0]?.key===f.key?'high':'auto',selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,promoInfo,money,state,DATA,currentPrice,inventoryMarkup,inventoryStatus:familyInventoryStatus,selectPackageVariant,refreshSelectedCard,selectedPriceQuantity,updateCartFloat,track,compactBaseVariant});
+    const dealer=state.promoOnly&&state.promoView==='dealer';
+    const offers=dealer?dealerOffers(f):[];
+    const offerIndex=Math.max(0,offers.findIndex(offer=>offer.key===dealerOfferKeys.get(f.key)));
+    const dealerOffer=offers[offerIndex];
+    if(dealer&&!dealerOffer)return '';
+    if(dealer&&!window.WestEndMarketplaceCard)return '<article class="market-card"><p>Refresh to load this Dealer Special.</p></article>';
+    if(window.WestEndMarketplaceCard)return window.WestEndMarketplaceCard.render(f,{dealerOffer,dealerOffers:offers,dealerOfferIndex:offerIndex,imagePriority:DATA.filtered[0]?.key===f.key?'high':'auto',selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,promoInfo,money,state,DATA,currentPrice,inventoryMarkup,inventoryStatus:familyInventoryStatus,selectPackageVariant,refreshSelectedCard,selectedPriceQuantity,updateCartFloat,track,compactBaseVariant,compactPriceBoxes});
     const first=selectedPriceVariant(f),specs=catalogSpecs(f),url=catalogBuildUrl(f),heading=clean(first.description)||clean(f.model)||clean(first.sku);
     const productUrl='product.html?'+new URLSearchParams({brand:f.brand,sku:first.sku||''}),promo=isCompactTractor(f)?null:promoInfo(first);
     const msrp=Number(first.msrp||first.price||0),price=promo?.type==='sale'?promo.price:msrp;
@@ -2421,6 +2447,12 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(!fams.length) return '<p>No products to compare.</p>';
     const labels=[];
     fams.forEach(f=>Object.keys(f.specs).forEach(l=>{if(!labels.includes(l)) labels.push(l);}));
+    const dealerMode=state.promoOnly&&state.promoView==='dealer';
+    const matched=new Map(fams.map(f=>{
+      const offers=dealerMode?dealerOffers(f):[];
+      const offer=offers.find(item=>item.key===dealerOfferKeys.get(f.key))||offers[0];
+      return [f.key,offer?.variant||selectedPriceVariant(f)];
+    }));
     const rows=['Brand','Power','Series','Starting Price','Availability'].concat(labels.slice(0,10));
     return '<div class="market-compare-scroll"><table><thead><tr><th>Specification</th>'+fams.map(f=>'<th>'+esc(f.brand+' '+f.model)+'</th>').join('')+'</tr></thead><tbody>'+
       rows.map(r=>'<tr><th>'+esc(r)+'</th>'+fams.map(f=>{
@@ -2428,9 +2460,9 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         if(r==='Brand') v=f.brand;
         else if(r==='Power') v=f.power;
         else if(r==='Series') v=f.series;
-        else if(r==='Starting Price'){const chosen=selectedPriceVariant(f);v=chosen.msrp?money(chosen.msrp):'Contact Us';}
+        else if(r==='Starting Price'){const chosen=matched.get(f.key);v=chosen.msrp?money(chosen.msrp):'Contact Us';}
         else if(r==='Availability') v=availabilityText(f);
-        else v=selectedPriceVariant(f).specs?.[r]||f.specs[r]||'';
+        else v=matched.get(f.key).specs?.[r]||f.specs[r]||'';
         return '<td>'+esc(v)+'</td>';
       }).join('')+'</tr>').join('')+'</tbody></table></div>';
   }
@@ -2516,8 +2548,10 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     state.seriesOrEngine=clean(params.get('filter'));
     state.seriesFilter=clean(params.get('series'));
     state.modelFilter=clean(params.get('model'));
-    state.promoOnly=params.has('promo') && (params.get('promo')==='1'||Object.hasOwn(window.WestEndPromotions.views,params.get('promo')));
-    state.promoView=Object.hasOwn(window.WestEndPromotions.views,params.get('promo'))?params.get('promo'):'current';
+    const promo=params.get('promo');
+    const knownPromotion=Object.hasOwn(window.WestEndPromotions.views,promo);
+    state.promoOnly=knownPromotion||['group','1','current'].includes(promo);
+    state.promoView=knownPromotion?promo:'group';
     state.buyOnline=params.get('online')==='1';
     state.search=clean(params.get('q'));
 
@@ -2565,7 +2599,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     state.category='';state.subcategory='';state.use='';state.deck='';state.power='';
     state.seriesOrEngine='';state.width='';
     state.brand.clear();state.availability.clear();
-    state.buyOnline=false;state.promoOnly=false;state.promoView='current';state.search='';
+    state.buyOnline=false;state.promoOnly=false;state.promoView='sale';state.search='';
     state.specFilters.clear();state.hpRanges.clear();
     state.seriesModelOpen=false;state.seriesModelView='';
     state.seriesFilter='';state.modelFilter='';
@@ -2608,6 +2642,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         return;
       }
 
+      if(e.target.closest('[data-group-promotions]')){void applyShoppingPromotion(state.promoOnly?'':'group');return;}
+
       if(e.target.closest('[data-market-home]')){
         returnMarketplaceHome();return;
       }
@@ -2624,8 +2660,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       }
       const shop=e.target.closest('[data-shop-mode]');
       if(shop){switchComponentBrowse(shop.dataset.shopMode);return;}
-      const promo=e.target.closest('[data-promo-only]');
-      if(promo){ state.promoOnly=!state.promoOnly; renderTopFilters(); filterFamilies(); track('marketplace_promos',{active:state.promoOnly}); return; }
       const c=e.target.closest('[data-category]');
       if(c){ state.category=c.dataset.category||''; state.subcategory=''; state.power=''; resetContext(); renderTopFilters(); renderSidebar(); filterFamilies(); track('marketplace_category',{category:state.category||'all'}); return; }
       const s=e.target.closest('[data-subcategory]');
@@ -2764,23 +2798,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         filterFamilies();
         return;
       }
-      const packagePromo=
-        e.target.closest('[data-package-promo]');
-
-      if(packagePromo){
-        state.promoOnly=!state.promoOnly;
-
-        renderTopFilters();
-        renderSidebar();
-        filterFamilies();
-
-        track(
-          'marketplace_promos',
-          {active:state.promoOnly}
-        );
-
-        return;
-      }
       const bFilterOpen=
         e.target.closest('[data-b-filter-open]');
 
@@ -2864,6 +2881,16 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     });
 
     document.addEventListener('change',e=>{
+      const dealerSelect=e.target.closest?.('[data-dealer-offer]');
+      if(dealerSelect&&state.promoOnly&&state.promoView==='dealer'){
+        const family=DATA.filtered.find(item=>item.key===dealerSelect.dataset.dealerOffer);
+        if(family){
+          dealerOfferKeys.set(family.key,dealerSelect.value);
+          refreshSelectedCard(family);
+          document.querySelector('[data-dealer-offer="'+CSS.escape(family.key)+'"]')?.focus({preventScroll:true});
+        }
+        return;
+      }
       const el=e.target;
       if(el.matches('[data-cart-variant]')){
         const f=activeFamilies().find(f=>f.key===el.dataset.cartVariant),index=Number(el.value.slice(el.value.lastIndexOf('|')+1));
@@ -3061,6 +3088,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
           const data=await response.json();
           const inventory=new Map();inventory.loaded=true;
+          inventory.dealerSpecialsReady=data.dealerSpecialsVersion===1;
 
           for(const item of (Array.isArray(data.availability)?data.availability:[])){
             const sku=skuKey(item.sku);
@@ -3068,7 +3096,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
             inventory.set(sku,{
               quantity:Math.max(0,num(item.quantity)),
               onOrderQuantity:Math.max(0,num(item.onOrderQuantity)),
-              selections:Array.isArray(item.selections)?item.selections:[]
+              dealerSpecial:inventory.dealerSpecialsReady&&item.dealerSpecial===true,
+              selections:Array.isArray(item.selections)?item.selections.map(unit=>({...unit,dealerSpecial:inventory.dealerSpecialsReady&&unit.dealerSpecial===true})):[]
             });
           }
 
@@ -3099,7 +3128,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       let [products,batteries,chargers,compatibility,financePrograms,settingsRows]=catalog;
       if(window.WEPGeneratedCatalog)products=window.WEPGeneratedCatalog.products(products);
       DATA.products=products;
-      if(['zero','responders','fleet'].includes(new URLSearchParams(location.search).get('promo')))await ensurePromotionPrograms(new URLSearchParams(location.search).get('promo'));
+      if(['zero','group','1','current'].includes(new URLSearchParams(location.search).get('promo')))await ensurePromotionPrograms();
       DATA.batteries=batteries;
       DATA.chargers=chargers;
       DATA.compatibility=compatibility;
@@ -3124,6 +3153,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       DATA.settings=settingsRows[0]||{};
       DATA.locations=locations;
       await inventoryReady;
+      window.WestEndPromotions.indexBatteryKits?.(products,DATA.componentSources);
       DATA.equipmentFamilies=enrichFactoryPackageSavings(enrichRecommendedPackages(groupFamilies(products)));
       const componentRows=kind=>{const seen=new Set();return [...Object.entries(DATA.componentSources||{}).flatMap(([brand,source])=>(source[kind]||[]).map(row=>({...row,BrandID:brand}))),...(kind==='batteries'?batteries:chargers)].filter(row=>{const id=clean(row.BrandID||'STIHL')+'|'+skuKey(row.SKU);if(seen.has(id))return false;seen.add(id);return true;});};
       DATA.batteryFamilies=groupComponents(componentRows('batteries'),'battery');

@@ -68,7 +68,7 @@
   if(!list.some(g=>g[0]===open))open='';
   const top=['<button type="button" class="market-chip'+(!state.seriesFilter&&!state.modelFilter&&!state.subcategory?' active':'')+'" data-compact-action="models">All Models</button>'];
   top.push(subcategoryButtons(context));
-  const promos='<button type="button" class="market-chip'+(state.promoOnly?' active':'')+'" data-compact-action="promos" aria-pressed="'+!!state.promoOnly+'">Promos</button>';
+  const promos=context.promotionControl??'<a class="market-chip market-promotions-link" href="promotions.html">Promotions</a>';
   for(const g of list){
    if(g[0]==='power')continue;
    const selected=builderSelected(g,state),suffix=selected.length?(g[5]||g[0]==='packages'?' ('+selected.length+')':': '+selected[0]):'';
@@ -124,7 +124,13 @@
   const group=event.target.closest('[data-compact-group]'),choice=event.target.closest('[data-compact-choice]'),action=event.target.closest('[data-compact-action]');
   if(!current||(!group&&!choice&&!action)||!current.hosts.some(host=>host?.contains(group||choice||action)))return;
   event.preventDefault();
-  if(action){if(action.dataset.compactAction==='models'){current.state.seriesFilter='';current.state.modelFilter='';if(current.generated||current.categoryLayout){current.state.subcategory='';current.state.power='';open='power';}else open='';}else current.state.promoOnly=!current.state.promoOnly;current.changed(action.dataset.compactAction);return;}
+  if(action){
+   current.state.seriesFilter='';
+   current.state.modelFilter='';
+   if(current.generated||current.categoryLayout){current.state.subcategory='';current.state.power='';open='power';}else open='';
+   current.changed();
+   return;
+  }
   if(group){open=open===group.dataset.compactGroup?'':group.dataset.compactGroup;render(current);return;}
   if(choice.dataset.compactChoice==='subcategory'){current.state.subcategory=choice.dataset.value;open='power';current.changed();return;}
   if(current.generated||current.categoryLayout){

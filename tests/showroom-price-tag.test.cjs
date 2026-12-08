@@ -92,27 +92,31 @@ test('gas price boxes show a QR to Buy & Build for their exact model', async () 
   assert.ok(qr);
   assert.equal(qr[1].replaceAll('&amp;', '&'),
    'https://westendpower.github.io/westendpower-marketplace/product-options.html?brand=HONDA&sku=' + sku +
-   '&return=%2Fwestendpower-marketplace%2Fmarketplace.html%3Fcategory%3DSnow%2BBlowers%26brand%3DHONDA');
+   '&return=%2Fwestendpower-marketplace%2Fshop-by-product.html%3Fcategory%3DSnow%2BBlowers%26brand%3DHONDA');
  }
 });
 
-test('stock tags show the confirmed cash unit price and keep the exact stock unit in the QR', async () => {
+test('stock tags show MSRP only and keep the exact stock unit in the QR', async () => {
  const files = {'products.csv': readFileSync('brands/toro/data/products.csv', 'utf8')};
- const stock = {inventoryId: 'stock-74054', unitRef: 'opaque-stock-ref', cash: {total: 11165.69, lines: [{unitPrice: 10499}]}};
+ const stock = {inventoryId: 'stock-74054', unitRef: 'opaque-stock-ref', cash: {total: 11165.69, lines: [{baseUnitPrice: 12499, unitPrice: 10499}]}};
  const html = await render('74054', null, files, 'TORO', stock);
  const priceBox = html.match(/<section class="price gas-unit-price">[^]*?<\/section>/)?.[0];
- assert.match(priceBox, /<strong>\$10,499\.00<\/strong>/);
- assert.match(priceBox, /Cash \/ Bank Check · Before tax/);
+ assert.match(priceBox, /<h2>MSRP<\/h2><div class="price-values"><strong>\$13,888\.00<\/strong>/);
+ assert.doesNotMatch(priceBox, /Cash \/ Bank Check/);
  assert.match(priceBox, /class="gas-model-qr"[^>]*&amp;unit=opaque-stock-ref/);
  assert.match(html, /<strong>In Stock<\/strong>/);
- assert.match(html, /\$11,165\.69/);
+ assert.doesNotMatch(html, /\$11,165\.69|\$12,499\.00|\$10,499\.00/); assert.match(html,/See price in Build &amp; Buy/);
  const unconfirmed = await render('74054', null, files, 'TORO', {...stock, cash: null});
- assert.match(unconfirmed, /<strong>Confirm price<\/strong>/);
+ assert.match(unconfirmed, /<strong>\$13,888\.00<\/strong>/);
  assert.doesNotMatch(unconfirmed, /\$12,499\.00/);
- const order = await render('74054', null, files, 'TORO', {inventoryId: '', orderable: true, cash: {lines: [{unitPrice: 11129}], total: 11835.69}});
+ const order = await render('74054', null, files, 'TORO', {inventoryId: '', orderable: true, cash: {lines: [{baseUnitPrice: 13888, unitPrice: 11129}], total: 11835.69}});
  assert.match(order, /<strong>Special Order<\/strong>/);
- assert.match(order, /<strong>\$11,129\.00<\/strong>/);
+ assert.match(order, /<h2>Unit price<\/h2>/);
+ assert.doesNotMatch(order, /\$11,129\.00/);
  assert.match(order, /class="gas-model-qr"[^>]*&amp;stockChoice=orderable/);
+ const ordinaryStock = await render('74054', null, files, 'TORO', {...stock, dealerSpecial: false});
+ assert.match(ordinaryStock, /<h2>Unit price<\/h2>/);
+ assert.doesNotMatch(ordinaryStock, /\$11,165\.69|\$10,499\.00/);
 });
 
 test('active sales show red-price markup with MSRP and expired or rebate-only offers omit it', async () => {
@@ -125,4 +129,31 @@ test('active sales show red-price markup with MSRP and expired or rebate-only of
  const rebate = await render('TOOL', null, {'products.csv': headings + '\n' + row + ',,,,10'});
  assert.match(rebate, /class="price-values"><strong>\$479\.99/);
  for (const html of [expired, rebate]) assert.doesNotMatch(html, /on-sale|<del>/);
+});
+
+test('gas tags apply payment discounts only to out-the-door prices', async () => {
+ const headings = 'SKU,Model,BrandID,PowerType,ProductType,MSRP,Active,SalePrice,SaleStartDate,SaleEndDate';
+ const row = '4244 011 1634 US,BR450,STIHL,Gas,Tool,549.99,T';
+ const offers = {cash: {lines: [{baseUnitPrice: 549.99, unitPrice: 539.99}], total: 574.28}, credit: {total: 584.91}};
+ for (const sale of [',0,,', ',529.99,2000-01-01,2000-12-31']) {
+  const html = await render('4244 011 1634 US', null, {'products.csv': headings + '\n' + row + sale}, 'STIHL', offers);
+  assert.match(html, /class="price-values"><strong>\$549\.99<\/strong>/);
+  assert.doesNotMatch(html, /on-sale|<del>/);
+  assert.match(html, /\$574\.28/);
+  assert.match(html, /\$584\.91/);
+ }
+
+ const toro = await render('37807', null, {
+  'products.csv': readFileSync('brands/toro/data/products.csv', 'utf8')
+ }, 'TORO', {
+  inventoryId: 'stock-37807',
+  cash: {lines: [{baseUnitPrice: 1349, unitPrice: 1309}], total: 1392.12},
+  credit: {lines: [{baseUnitPrice: 1349, unitPrice: 1349}], total: 1434.66}
+ });
+ const priceBox = toro.match(/<section class="price gas-unit-price">[^]*?<\/section>/)?.[0];
+ assert.match(priceBox, /<h2>MSRP<\/h2><div class="price-values"><strong>\$1,449\.00<\/strong>/);
+ assert.doesNotMatch(priceBox, /Cash \/ Bank Check|\$1,309\.00/);
+ assert.match(toro, /<h3>Cash \/ Bank Check<\/h3>/);
+ assert.match(toro, /<h3>Credit Card<\/h3>/);
+ assert.doesNotMatch(toro, /\$1,392\.12|\$1,434\.66/);
 });

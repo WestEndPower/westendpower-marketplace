@@ -159,9 +159,13 @@
 
  function priceBox(label, price, notes, cssClass = '', action = '') {
   const sale = price?.onSale && price.amount > 0;
-  const msrp = sale && price.msrp > price.amount
-   ? '<span class="price-msrp">MSRP <del>' + money(price.msrp) + '</del></span>'
-   : '';
+  const showSaleMsrp = sale && price.msrp > price.amount;
+  const msrpAmount = money(price?.msrp);
+  let msrp = '';
+  if (showSaleMsrp) msrp = '<span class="price-msrp">MSRP <del>' + msrpAmount + '</del></span>';
+  else if (price?.showMsrp && price.msrp > 0) {
+   msrp = '<span class="price-msrp">MSRP' + (price.amount === price.msrp ? '' : ' ' + msrpAmount) + '</span>';
+  }
   const copy = '<h2>' + esc(label) + '</h2><div class="price-values' +
    (sale ? ' on-sale' : '') + '"><strong>' + money(price?.amount) + '</strong>' + msrp + '</div>' +
    notes.filter(Boolean).map(note => '<p>' + esc(note) + '</p>').join('');
@@ -207,7 +211,7 @@
 
  function modelQr(product, profile, makeQr, offers) {
   const url = new URL('https://westendpower.github.io/westendpower-marketplace/product-options.html');
-  const returnUrl = new URL('marketplace.html', url);
+  const returnUrl = new URL('shop-by-product.html', url);
   if (clean(product.Category)) returnUrl.searchParams.set('category', clean(product.Category));
   returnUrl.searchParams.set('brand', profile.id);
   url.search = new URLSearchParams({brand: profile.id, sku: product.SKU, return: returnUrl.pathname + returnUrl.search});
@@ -265,9 +269,9 @@
   const title = prefix ? description.slice(prefix.length).trim() : description;
   const image = safeImage(product.ImageURL);
   const sale = Kit.activeSale(product), msrp = Kit.amount(product.MSRP);
-  const cashPrice = offers.cash?.lines?.[0]?.unitPrice;
-  const amount = cashPrice ?? (offers.error || offers.inventoryId ? null : (sale ?? msrp));
-  const priceNote = (cashPrice > 0 ? 'Cash / Bank Check · ' : '') + 'Before tax and any applicable setup or freight';
+  const msrpOnly = offers.dealerSpecial === true ||
+   (Boolean(offers.inventoryId || offers.unitRef) && offers.dealerSpecial !== false);
+  const amount = msrpOnly ? msrp : (sale ?? msrp);
   const sourceLabel = offers.error && !offers.orderable ? '' : offers.inventoryId ? 'In Stock' : 'Special Order';
   const stockLabel = [sourceLabel, offers.store].filter(Boolean).join(' · ');
   const specs = Array.from({length: 20}, (_, i) => i + 1).flatMap(i => {
@@ -280,8 +284,8 @@
    '<div class="gas-details"><div class="gas-photo">' +
    (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
    '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
-   priceBox('Unit price', {amount, msrp, onSale: cashPrice != null ? cashPrice < msrp : sale !== null},
-    [priceNote], 'gas-unit-price', modelQr(product, profile, makeQr, offers)) +
+   priceBox(msrpOnly ? 'MSRP' : 'Unit price', {amount, msrp, onSale: !msrpOnly && sale !== null && amount < msrp, showMsrp: !msrpOnly},
+    ['Before tax and any applicable setup or freight'], 'gas-unit-price', modelQr(product, profile, makeQr, offers)) +
    (specs.length ? '<dl aria-label="Equipment specifications">' + specs.join('') + '</dl>' : '') + '</div></div>' +
    '<section class="gas-payments" aria-live="polite">' + paymentMarkup(product, profile.id, offers) + '</section>' +
    '<footer><span>West End Power Equipment</span><span>westendpower.com</span></footer>';
@@ -294,14 +298,16 @@
   else if (offers.inventoryId) url.searchParams.set('inventoryId', offers.inventoryId);
   else if (offers.inventoryId === '') url.searchParams.set('stockChoice', 'orderable');
   url.hash = 'wep-open-payment-options';
-  const {cash, credit, finance} = offers;
+  const stockPricing = Boolean(offers.inventoryId || offers.unitRef || offers.dealerSpecial);
+  const {cash, credit, finance} = stockPricing ? {} : offers;
   const complete = '<span class="gas-payment-caption">Out-the-door price</span>';
   const card = (method, label, value, details) => '<a class="gas-payment-card gas-payment-' + method + '" href="' + esc(url.href) +
    '" target="_blank" rel="noopener"><h3>' + esc(label) + '</h3>' +
    (value ? '<strong>' + value + '</strong>' : '') + details +
    '<span class="gas-payment-link" aria-hidden="true">Open Build &amp; Buy ↗</span></a>';
   const cardTotal = quote => quote ? format.format(quote.total) : '';
-  const retry = '<span class="gas-payment-caption">Confirm with store</span>';
+  const retry = '<span class="gas-payment-caption">' +
+   (stockPricing ? 'See price in Build &amp; Buy' : 'Confirm with store') + '</span>';
   const methodCards = card('cash', 'Cash / Bank Check', cardTotal(cash), cash ? complete : retry) +
    card('credit', 'Credit Card', cardTotal(credit), credit ? complete : retry);
   let financeCard = card('finance', 'Financing', '', offers.financeUnavailable
@@ -337,19 +343,21 @@
    const products = (await loadTable(brand.dataRoot, 'products', true)).filter(Kit.active);
    const product = products.find(row => key(row.SKU) === key(params.get('sku')));
    if (!product) throw Error('This unit is unavailable in the published catalog.');
-   if (!isBattery(product) && !isGas(product)) throw Error('Showroom price tags are available for battery and gas tools.');
+   const dealerSpecial=params.get('dealerSpecial')==='1';
+   if (!dealerSpecial && !isBattery(product) && !isGas(product)) throw Error('Showroom price tags are available for battery and gas tools.');
    app.dataset.brand = brand.id;
    document.title = (clean(product.Model) || product.SKU) + ' | Showroom Price Tag';
-   if (isGas(product)) {
+   if (isGas(product) || dealerSpecial) {
     app.classList.add('gas-sheet');
     const signal = AbortSignal.timeout(25000);
     const timedOut = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
     const payments = window.WEPShowroomPayments;
     const pricing = payments.source(product, params).then(selection =>
-     selection.choices ? selection : payments.load(product, params, signal, selection));
+     selection.choices ? selection : dealerSpecial ? {dealerSpecial, inventoryId:selection.stock?.selectionId ?? '', unitRef:selection.stock?.unitRef, store:selection.stock?.store, orderable:selection.orderable} : payments.load(product, params, signal, selection));
     const [qr, offers] = await Promise.all([
      import('./vendor/qrcode-generator.js').catch(() => null),
      Promise.race([pricing, timedOut]).catch(error => ({
+      dealerSpecial,
       unitRef: params.get('unit'),
       inventoryId: params.get('inventoryId') || undefined,
       orderable: params.get('stockChoice') === 'orderable',

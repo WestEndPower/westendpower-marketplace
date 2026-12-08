@@ -46,7 +46,8 @@
   }
   return sizes.size>1?[...sizes].sort((a,b)=>a[0]-b[0]):[];
  }
- function model(f,c,barSku=states.get(f.key)?.barSku){
+ const stateKey=(f,c)=>c.dealerOffer?JSON.stringify([f.key,c.dealerOffer.key]):f.key;
+ function model(f,c,barSku=states.get(stateKey(f,c))?.barSku){
   if(!/battery/i.test(f.power)||c.selectedStock(f))return null;
   const source=c.DATA.componentSources?.[key(f.brand)]||(key(f.brand)==='STIHL'?{batteries:c.DATA.batteries,chargers:c.DATA.chargers,compatibility:c.DATA.compatibility,packages:c.DATA.packages||[]}:null);
   if(!source)return null;
@@ -54,7 +55,7 @@
   const tool=bars.length?(bars.find(([,v])=>key(v.sku)===key(selectedSku))||bars[0])[1]:
    f.variants.find(v=>!v.recommendedPackage&&!/kit|package/i.test(v.type)&&v.price>0);
   if(!tool)return null; // A kit-only SKU cannot be dismantled into an invented bare-tool SKU.
-  const cacheKey=bars.length?JSON.stringify([f.key,tool.sku]):f.key;
+  const id=stateKey(f,c),cacheKey=bars.length?JSON.stringify([id,tool.sku]):id;
   if(models.has(cacheKey))return models.get(cacheKey);
   // The unit feed can omit batteries/chargers entirely. Only an explicit component
   // record overrides its published stock fields; a missing record is not zero stock.
@@ -90,9 +91,10 @@
   const m={tool,bars,packages,batteryOptions,chargerOptions,source,defaultPackage:cheapest,defaultBattery:cheapest?.battery||recommended('Battery',batteryOptions),defaultCharger:cheapest?.charger||recommended('Charger',chargerOptions)};
   models.set(cacheKey,m);return m;
  }
- function state(f,m){
-  if(!states.has(f.key))states.set(f.key,{choice:'package',barSku:m.bars.length?m.tool.sku:null,battery:m.defaultBattery,charger:m.defaultCharger,batterySeries:m.defaultBattery.length&&Kit?Kit.batteryGroup(m.defaultBattery[0].row,f.brand):null});
-  return states.get(f.key);
+ function state(f,m,c){
+  const id=stateKey(f,c);
+  if(!states.has(id))states.set(id,{choice:'package',barSku:m.bars.length?m.tool.sku:null,battery:m.defaultBattery,charger:m.defaultCharger,batterySeries:m.defaultBattery.length&&Kit?Kit.batteryGroup(m.defaultBattery[0].row,f.brand):null});
+  return states.get(id);
  }
  function configured(m,s,c){
   const energy=addParts(s.battery.map(p=>({...p,type:'battery'})),s.charger.map(p=>({...p,type:'charger'}))),match=m.packages.find(p=>signature(p.battery)===signature(s.battery)&&signature(p.charger)===signature(s.charger));
@@ -142,7 +144,7 @@
  function inclusion(f,c){
   if(!/battery/i.test(f.power))return '';
   const m=model(f,c);let parts=[];
-  if(m){const s=state(f,m);parts=s.choice==='tool'?[]:configured(m,s,c).parts;}
+  if(m){const s=state(f,m,c);parts=s.choice==='tool'?[]:configured(m,s,c).parts;}
   else {
    // Fixed stock and kit-only cards use their exact published package contents.
    const source=c.DATA.componentSources?.[key(f.brand)]||(key(f.brand)==='STIHL'?{packages:c.DATA.packages||[]}:null),selected=c.selectedPriceVariant(f);
@@ -180,12 +182,12 @@
  }
  function render(f,c){
   contexts.set(f.key,{f,c});const m=model(f,c);if(!m)return null;
-  const initial=!states.has(f.key),s=state(f,m),pkg=configured(m,s,c);
+  const initial=!states.has(stateKey(f,c)),s=state(f,m,c),pkg=configured(m,s,c);
   if(initial&&s.choice==='package')c.selectPackageVariant(f,pkg.variant);
   return '<div class="pp-box'+(s.choice==='tool'?' pp-selected':'')+'" data-pp-box="tool">'+
    '<button class="pp-price-select" type="button" data-pp-select="tool" aria-pressed="'+(s.choice==='tool')+'"><span>'+esc(clean(f.brand)?clean(f.brand)+' Base Price:':'Base Price:')+'</span>'+prices(m.tool.msrp,m.tool.price)+'</button></div>'+
    '<div class="pp-box pp-package'+(s.choice==='package'?' pp-selected':'')+'" data-pp-box="package">'+
-   '<button class="pp-price-select pp-package-total" type="button" data-pp-select="package" aria-pressed="'+(s.choice==='package')+'"><span>Package Price:</span>'+prices(pkg.regular,pkg.price)+'</button>'+
+   '<button class="pp-price-select pp-package-total" type="button" data-pp-select="package" aria-pressed="'+(s.choice==='package')+'"><span>'+(c.dealerOffer?'Package MSRP:':'Package Price:')+'</span>'+prices(c.dealerOffer?pkg.price:pkg.regular,pkg.price)+'</button>'+
    (m.bars.length?sawPickers(f,m,s):row(f,m,s,'Battery')+row(f,m,s,'Charger')+inclusion(f,c))+
    (pkg.error?'<small class="pp-package-contents">'+esc(pkg.error)+'</small>':'')+'</div>';
  }
@@ -254,7 +256,7 @@
   if(!entry)return;
   const {f,c}=entry,m=model(f,c);
   if(!m?.bars.length)return;
-  const s=state(f,m),kind=picker.dataset.ppPicker;
+  const s=state(f,m,c),kind=picker.dataset.ppPicker;
   let next=m;
   if(kind==='bar'){
    next=model(f,c,picker.value);
@@ -277,7 +279,7 @@
  }
  function handle(event){
   const host=event.target.closest('.wep-restored-card'),entry=host&&contexts.get(host.dataset.key);if(!entry)return false;
-  const {f,c}=entry,m=model(f,c),s=m&&state(f,m),component=event.target.closest('[data-pp-component]');
+  const {f,c}=entry,m=model(f,c),s=m&&state(f,m,c),component=event.target.closest('[data-pp-component]');
   const series=event.target.closest('[data-pp-series]');
   if(series&&m){s.batterySeries=series.dataset.ppSeries;c.refreshSelectedCard(f);return true;}
   let select=event.target.closest('[data-pp-select]');const box=event.target.closest('[data-pp-box]');
@@ -289,12 +291,15 @@
   const build=event.target.closest('[data-pp-build]');if(build&&m){event.preventDefault();if(add(f,c,m,s,build,false)){const target=new URL('checkout.html'+(new URLSearchParams(location.search).get('api')==='local'?'?api=local':''),document.baseURI||location.href).href;location.assign(window.WEPCartHandoff?.url(target)||target);}return true;}
   return false;
  }
- function actions(f,c){contexts.set(f.key,{f,c});return '<button class="pp-add-cart" type="button" data-pp-add title="Add selected tool or package to cart" aria-label="Add selected tool or package to cart"><span aria-hidden="true">🛒</span> Add</button>';}
+ function actions(f,c,buildHref){
+  contexts.set(f.key,{f,c});
+  if(c.dealerOffer)return '<a class="pp-add-cart" aria-label="Open Build &amp; Buy to add this Dealer Special" href="'+esc(buildHref)+'"><span aria-hidden="true">🛒</span> Add</a>';
+  return '<button class="pp-add-cart" type="button" data-pp-add title="Add selected tool or package to cart" aria-label="Add selected tool or package to cart"><span aria-hidden="true">🛒</span> Add</button>';}
  function tool(f,c){const m=model(f,c);return m?.bars.length?{...m.tool,chainsawBarTrial:true}:m?.tool||c.selectedPriceVariant(f);}
  function buildUrl(f,c){
   const url=new URL(c.paymentSelectionUrl(f));url.pathname=url.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');url.hash='';
   url.searchParams.set('cardOptions','[]');
-  const m=model(f,c);if(m){const s=state(f,m),pkg=s.choice==='tool'?null:configured(m,s,c),v=pkg?.variant||m.tool;
+  const m=model(f,c);if(m){const s=state(f,m,c),pkg=s.choice==='tool'?null:configured(m,s,c),v=pkg?.variant||m.tool;
    url.searchParams.set('sku',v.sku);url.searchParams.delete('package');
    url.searchParams.set('cardOptions',JSON.stringify((pkg?(pkg.kit?pkg.extras||[]:pkg.parts):[]).map(p=>({type:p.type,sku:clean(p.row.SKU),quantity:p.qty}))));
   }

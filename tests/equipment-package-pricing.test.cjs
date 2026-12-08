@@ -162,3 +162,26 @@ test('missing battery compatibility retains empty battery and charger slots with
  const r=fixture();Object.assign(r.f,{brand:'HONDA',power:'Battery',category:'Chainsaws'});r.c.emptyBattery=true;
  const html=r.api.render(r.f,r.c);assert.match(html,/>Batteries</);assert.match(html,/>Chargers</);assert.match(html,/Package Price:/);assert.doesNotMatch(html,/data-eqp-option=|data-eqp-bar=/);
 });
+
+test('Toro package price reflects the published sale for stock and orderable units',()=>{
+ const products=parse(fs.readFileSync('brands/toro/data/products.csv','utf8')).rows;
+ for(const [sku,msrp,sale] of [['38474','639','599'],['39960','1699','1599']]){
+  const r=fixture(),row=products.find(item=>item.SKU===sku);
+  assert.equal(row.MSRP,msrp);
+  assert.equal(row.SalePrice,sale);
+  const variant={sku,description:row.Description,type:'Tool',price:Number(sale),msrp:Number(msrp),marketplaceRow:row};
+  Object.assign(r.f,{brand:'TORO',model:row.Model,category:row.Category,variants:[variant]});
+  r.c.selectPackageVariant(r.f,variant);
+  r.c.promoInfo=v=>{
+   const price=Kit.activeSale(v.marketplaceRow,new Date('2026-12-07T12:00:00Z'));
+   return price===null?null:{type:'sale',regular:v.msrp,price};
+  };
+  const packageMarkup=()=>r.api.render(r.f,r.c).split('data-pp-box="package"')[1];
+  for(const stock of [null,{selectionId:'STOCK-1'}]){
+   r.c.selectedStock=()=>stock;
+   assert.ok(packageMarkup().includes('Package Price:</span><span class="pp-prices"><del>'+r.c.money(Number(msrp))+'</del><strong>'+r.c.money(Number(sale))+'</strong>'),sku);
+  }
+  row.SaleEndDate='2026-12-06';
+  assert.ok(packageMarkup().includes('Package MSRP:</span><span class="pp-prices"><strong>'+r.c.money(Number(msrp))+'</strong>'),sku);
+ }
+});

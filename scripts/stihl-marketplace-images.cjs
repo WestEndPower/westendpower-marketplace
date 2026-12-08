@@ -17,12 +17,30 @@ function actualPath(root, relative) {
   return parts.join('/');
 }
 
+function findCatalogImage(row, sourceRoot, root) {
+  const sku = String(row.SKU || '').trim();
+  const compactSku = sku.replace(/\s+US$/i, '').replace(/\s/g, '');
+  const model = String(row.Model || '').trim();
+  for (const name of new Set([sku, compactSku, model, model.replace(/\s/g, '')])) {
+    if (!/^[A-Za-z0-9_. -]+$/.test(name)) continue;
+    for (const directory of ['images/Products', 'images']) {
+      const image = directory + '/' + name + '.jpg';
+      const source = actualPath(sourceRoot, image);
+      if (fs.existsSync(path.join(sourceRoot, source))) return source;
+      const published = actualPath(root, 'brands/stihl/' + image);
+      if (fs.existsSync(path.join(root, published))) return published.slice('brands/stihl/'.length);
+    }
+  }
+  return '';
+}
+
 function syncStihlImages(rows, sourceFile, root, backupDirectory) {
   const sourceRoot = path.dirname(path.dirname(sourceFile));
   const jobs = new Map();
   const missing = new Set();
   for (const row of rows) {
-    let image = String(row.ImageURL || '').trim().replace(/\\/g, '/');
+    let image = String(row.ImageURL || '').trim().replace(/\\/g, '/') ||
+      findCatalogImage(row, sourceRoot, root);
     row.ImageURL = image;
     if (!image || /^(?:https?:)?\/\//i.test(image)) continue;
     image = image.replace(/^\.\//, '').replace(/^brands\/stihl\//i, '');
@@ -72,7 +90,7 @@ function syncStihlImages(rows, sourceFile, root, backupDirectory) {
     throw error;
   }
   if (missing.size) console.warn('STIHL image files still missing (not restored):\n' + [...missing].join('\n'));
-  console.log('STIHL Marketplace images: ' + jobs.size + ' copied/updated; workbook links use brands/stihl/images/.');
+  console.log('STIHL Marketplace images: ' + jobs.size + ' copied/updated; local image links use brands/stihl/images/.');
   return jobs.size;
 }
 

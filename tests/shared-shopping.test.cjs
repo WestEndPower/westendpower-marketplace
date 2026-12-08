@@ -147,7 +147,9 @@ test('builder controls retain incompatible selected values for clearing, without
  const b=builderCompact();b.state.power='Gas';b.state.modelFilter='BGA300';b.api.render(b.context);
  b.click({compactChoice:'subcategory',value:'Backpack'});assert.match(b.host.innerHTML,/data-value="Gas"/);assert.match(b.host.innerHTML,/data-value="Battery"/);
  b.click({compactChoice:'power',value:''});assert.equal(b.state.power,'');assert.equal(b.state.modelFilter,'BGA300');
- b.click({compactAction:'promos'});assert.equal(b.state.promoOnly,true);assert.equal(b.state.modelFilter,'BGA300');
+ assert.match(b.host.innerHTML,/<a [^>]*href="promotions\.html">Promotions<\/a>/);
+ assert.equal(b.state.promoOnly,false);assert.equal(b.state.modelFilter,'BGA300');
+ b.state.promoOnly=true;
  b.click({compactAction:'models'});assert.equal(b.state.modelFilter,'');assert.equal(b.state.promoOnly,true);
 });
 
@@ -169,10 +171,10 @@ test('mower categories use the same category format while retaining applicable U
  const b=builderCompact();b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
  b.context.componentControls='<span>Batteries &amp; Chargers</span>';
  b.context.rows.splice(0,b.context.rows.length,{Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42'},{Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'});
- b.api.render(b.context);for(const label of ['All Models','Zero-Turns','Walk-Behind','Use','Series','Deck Size','Batteries &amp; Chargers','Promos'])assert.ok(b.host.innerHTML.includes(label),label);
+ b.api.render(b.context);for(const label of ['All Models','Zero-Turns','Walk-Behind','Use','Series','Deck Size','Batteries &amp; Chargers','Promotions'])assert.ok(b.host.innerHTML.includes(label),label);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:subcategory|model)"/);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="power"/);
- assert.ok(b.host.innerHTML.indexOf('Batteries &amp; Chargers')<b.host.innerHTML.indexOf('>Promos<'));
+ assert.ok(b.host.innerHTML.indexOf('Batteries &amp; Chargers')<b.host.innerHTML.indexOf('>Promotions<'));
  b.click({compactChoice:'subcategory',value:'Zero-Turns'});assert.equal(b.state.subcategory,'Zero-Turns');
  b.click({compactGroup:'use'});assert.match(b.host.innerHTML,/Residential/);b.click({compactChoice:'use',value:'Commercial'});assert.equal(b.state.use,'Commercial');
 });
@@ -182,4 +184,44 @@ test('battery systems have a Battery Series heading while equipment series keep 
  assert.match(b.host.innerHTML,/>Battery Series<\/button>/);b.click({compactGroup:'series'});assert.match(b.host.innerHTML,/Battery Series options/);assert.match(b.host.innerHTML,/All Battery Series/);
  b.context.rows=[{Category:'Blowers',SubCategory:'Backpack',PowerType:'Battery',Series:'Optimus Z',System:'82V'}];b.api.render(b.context);assert.doesNotMatch(b.host.innerHTML,/Battery Series/);assert.match(b.host.innerHTML,/>Series<\/button>/);
  b.state.power='Battery';b.click({compactAction:'models'});assert.equal(b.state.power,'');assert.equal(b.state.subcategory,'');assert.match(b.host.innerHTML,/Power Type options/);
+});
+
+test('Dealer Specials use the normal equipment price boxes and open the exact offer at MSRP',()=>{
+ const window={crypto:require('node:crypto').webcrypto};
+ const document={addEventListener(){},querySelector:()=>true};
+ for(const file of ['package-components','package-pricing','equipment-package-pricing','marketplace-card']){
+  vm.runInNewContext(fs.readFileSync('universal/'+file+'.js','utf8'),{window,document,URL,URLSearchParams});
+ }
+ const variant={sku:'4238 011 2823 US',model:'TS410',description:'STIHL TS410',msrp:1449.99,price:1200,sale:1200,
+  marketplaceRow:{SKU:'4238 011 2823 US',MSRP:'1449.99',SalePrice:'1200',Active:'T'}};
+ const family={key:'STIHL|TS410',model:'TS410',brand:'STIHL',power:'Gas',category:'Concrete Saws',variants:[variant]};
+ const builder='https://dealer.test/product-options.html?brand=STIHL&sku=4238+011+2823+US';
+ const context={state:{compare:new Set()},DATA:{},money:v=>'$'+Number(v).toFixed(2),selectedPriceVariant:()=>variant,
+  selectedStock:()=>null,priceChoices:()=>[],paymentSelectionUrl:()=>builder,sawHeaderBars:()=>'',
+  stockHeaderMarkup:(_family,_variant,dealer)=>dealer?.unit?'Stocked':'Check Availability',
+  promoInfo:v=>({type:'sale',savings:249.99,price:1200,regular:v.msrp}),
+  cardFinanceMarkup:(_family,_url,msrpOnly)=>msrpOnly?'Out-the-Door Price':'$100.00 per Month',
+  selectPackageVariant(){},refreshSelectedCard(){}};
+ const render=window.WestEndMarketplaceCard.render;
+ const normal=render(family,context);
+ assert.match(normal,/\$1200\.00/);
+ assert.match(normal,/data-pp-add/);
+ for(const unit of [null,{unitRef:'exact-unit',store:'Danbury'}]){
+  const url=new URL(builder);
+  url.searchParams.set(unit?'unit':'stockChoice',unit?'exact-unit':'orderable');
+  const offer={key:unit?.unitRef||'orderable',variant,unit,url:url.href};
+  const dealer=render(family,{...context,dealerOffer:offer,dealerOffers:[offer]});
+  for(const marker of ['pp-equipment-base','pp-equipment-package','STIHL Base Price','Package MSRP','Attach:','Access:','pp-add-cart','Out-the-Door Price']){
+   assert.ok(dealer.includes(marker),marker);
+   assert.ok(normal.includes(marker)||['Out-the-Door Price','Package MSRP'].includes(marker),marker);
+  }
+  assert.match(dealer,/\$1449\.99/);
+  assert.doesNotMatch(dealer,/\$1200\.00|\$100\.00 per Month|market-savings-banner/);
+  const links=[...dealer.matchAll(/href="([^"]+)"/g)].map(([,href])=>new URL(href.replaceAll('&amp;','&'),builder));
+  const tag=links.find(link=>link.pathname.endsWith('/price-tag.html'));
+  const buy=links.find(link=>link.pathname.endsWith('/product-options.html'));
+  assert.equal(tag.searchParams.get('dealerSpecial'),'1');
+  assert.equal(tag.searchParams.get('selected'),variant.sku);
+  for(const link of [tag,buy])assert.equal(link.searchParams.get(unit?'unit':'stockChoice'),unit?'exact-unit':'orderable');
+ }
 });

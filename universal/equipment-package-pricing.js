@@ -6,6 +6,7 @@
  const num=v=>{const n=Number(clean(v).replace(/[$,]/g,''));return Number.isFinite(n)?n:0;},round=n=>Math.round((n+Number.EPSILON)*100)/100;
  const usable=r=>r&&clean(r.SKU)&&!['STOP','REFERENCEONLY'].includes(key(r.SKU))&&(!clean(r.Active)||yes(r.Active));
  const states=new Map(),contexts=new Map();
+ const stateKey=(f,c)=>c.dealerOffer?JSON.stringify([f.key,c.dealerOffer.key]):f.key;
  // Vehicle power type does not imply removable handheld battery/charger choices.
  const isUtilityVehicle=f=>[f.category,f.subCategory,f.subcategory,...(f.variants||[]).flatMap(v=>[v.marketplaceRow?.Category,v.marketplaceRow?.SubCategory])].some(v=>/^(UTVS?|UTILITYVEHICLES?)$/.test(key(v)));
 
@@ -68,7 +69,7 @@
     const size=Number(match[1]),light=/\blight(?:weight)?\b/i.test(clean(v.description)),id=(light?'light':'standard')+size;
     if(seen.has(id))continue;seen.add(id);bars.push({variant:v,size,light});
    }
-   const chosen=stock?current:(bars.find(b=>b.variant.sku===states.get(f.key)?.barSku)||bars.find(b=>b.variant.sku===current.sku)||bars[0])?.variant||current;
+   const chosen=stock?current:(bars.find(b=>b.variant.sku===states.get(stateKey(f,c))?.barSku)||bars.find(b=>b.variant.sku===current.sku)||bars[0])?.variant||current;
    if(stock){const size=clean(chosen.description).match(/(\d+(?:\.\d+)?)\s*["\u2033\u201d]/),light=/\blight(?:weight)?\b/i.test(clean(chosen.description));if(size){const bar=bars.find(b=>b.size===Number(size[1])&&b.light===light);if(bar)bar.variant=chosen;}}
    const tool={...chosen,chainsawBarTrial:true,marketplaceRow:{...chosen.marketplaceRow}};
    return {tool,product:tool.marketplaceRow,catalog:[],options:[],bars,stock};
@@ -84,7 +85,7 @@
   const options=compatible.filter(p=>p.type!=='part'&&!dependencies.has(key(p.row.SKU))).sort((a,b)=>num(a.row.SortOrder)-num(b.row.SortOrder)||clean(a.row.Description).localeCompare(clean(b.row.Description)));
   return {tool,product,catalog,options:stock?[]:options,stock,standard:!(key(f.brand)==='STIHL'&&/^RZ142(?:0)?$/.test(key(f.model))),emptyBattery:c.emptyBattery};
  }
- function state(f){if(!states.has(f.key))states.set(f.key,{selected:new Set()});return states.get(f.key);}
+ function state(f,c){const id=stateKey(f,c);if(!states.has(id))states.set(id,{selected:new Set()});return states.get(id);}
  function configuration(m,s,c){
   const selected=m.options.filter(p=>s.selected.has(key(p.row.SKU))),parts=new Map(selected.map(p=>[key(p.row.SKU),{...p}]));
   try{
@@ -99,7 +100,7 @@
  function entry(f){return contexts.get(f.key);}
  function render(f,c){
   const m=model(f,c);if(!m){contexts.delete(f.key);return null;}
-  const initial=!states.has(f.key),s=state(f),allowed=new Set(m.options.map(p=>key(p.row.SKU)));
+  const initial=!states.has(stateKey(f,c)),s=state(f,c),allowed=new Set(m.options.map(p=>key(p.row.SKU)));
   for(const id of s.selected)if(!allowed.has(id))s.selected.delete(id);
   const config=configuration(m,s,c);contexts.set(f.key,{f,c,m,s});
   const previous=c.selectedPriceVariant(f);
@@ -114,8 +115,13 @@
    return '<div class="pp-component-row pp-picker-row"><span class="pp-component-label">'+(type==='attachment'?'Attach:':'Access:')+'</span>'+(count?'<a class="pp-option-picker" href="'+esc(pickerUrl(f,c,type))+'" target="_blank" rel="noopener" aria-label="View '+label+' ('+count+' Available)">View ('+count+' Available)</a>':'<button class="pp-option-picker" type="button" disabled aria-label="View '+label+' (0 Available)">View (0 Available)</button>')+'</div>';
   }).join('');
   const offer=c.promoInfo(m.tool),sale=offer?.type==='sale',basePrice=sale?offer.price:m.tool.msrp||m.tool.price;
-  return '<div class="pp-box pp-equipment-base'+(!selected?' pp-selected':'')+'" data-pp-box="tool"><button class="pp-price-select" type="button" data-eqp-select="tool" aria-pressed="'+!selected+'"><span>'+esc(f.brand)+' Base Price:</span><span class="pp-prices">'+(sale?'<del>'+c.money(offer.regular)+'</del>':'')+'<strong>'+c.money(basePrice)+'</strong></span></button></div>'+
-   '<div class="pp-box pp-package pp-equipment-package'+(selected?' pp-selected':'')+'" data-pp-box="package"><button class="pp-price-select pp-package-total" type="button" data-eqp-select="package" aria-pressed="'+selected+'"><span>'+(m.emptyBattery?'Package Price:':'Package MSRP:')+'</span><span class="pp-prices"><strong>'+(config.error?'Confirm price':c.money(config.msrp))+'</strong></span></button>'+rows+(m.emptyBattery?window.WestEndPackagePricing?.inclusion(f,c)||'':'')+(config.parts.some(p=>p.required)?'<small class="pp-package-contents">Includes required '+esc(config.parts.filter(p=>p.required).map(p=>p.row.Description).join(' · '))+'</small>':'')+(config.error?'<small class="pp-package-contents" role="alert">'+esc(config.error)+'</small>':'')+'</div>';
+  const packageSavings=c.dealerOffer?0:(sale?offer.regular-offer.price:0)+config.parts.reduce((total,{row,quantity})=>{
+   const salePrice=window.WEPKitComponents.activeSale(row);
+   return total+(salePrice===null?0:(num(row.MSRP)-salePrice)*quantity);
+  },0);
+  const packageOnSale=!config.error&&packageSavings>0,packagePrice=round(config.msrp-packageSavings);
+  return '<div class="pp-box pp-equipment-base'+(!selected?' pp-selected':'')+'" data-pp-box="tool"><button class="pp-price-select" type="button" data-eqp-select="tool" aria-pressed="'+!selected+'"><span>'+esc(f.brand)+' Base Price:</span><span class="pp-prices">'+(sale?'<del>'+c.money(offer.regular)+'</del>':'')+'<strong>'+ (basePrice>0?c.money(basePrice):'Confirm price')+'</strong></span></button></div>'+
+   '<div class="pp-box pp-package pp-equipment-package'+(selected?' pp-selected':'')+'" data-pp-box="package"><button class="pp-price-select pp-package-total" type="button" data-eqp-select="package" aria-pressed="'+selected+'"><span>'+(m.emptyBattery||packageOnSale?'Package Price:':'Package MSRP:')+'</span><span class="pp-prices">'+(packageOnSale?'<del>'+c.money(config.msrp)+'</del>':'')+'<strong>'+(config.error?'Confirm price':c.money(packagePrice))+'</strong></span></button>'+rows+(m.emptyBattery?window.WestEndPackagePricing?.inclusion(f,c)||'':'')+(config.parts.some(p=>p.required)?'<small class="pp-package-contents">Includes required '+esc(config.parts.filter(p=>p.required).map(p=>p.row.Description).join(' · '))+'</small>':'')+(config.error?'<small class="pp-package-contents" role="alert">'+esc(config.error)+'</small>':'')+'</div>';
  }
  function tool(f){return entry(f)?.m.tool;}
  function buildUrl(f,c){const e=entry(f);if(!e||e.m.stock||e.m.standard)return null;const config=configuration(e.m,e.s,c),url=new URL(c.paymentSelectionUrl(f));url.pathname=url.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');url.hash='';url.searchParams.set('sku',e.m.tool.sku);url.searchParams.delete('package');url.searchParams.set('cardOptions',JSON.stringify(config.parts.filter(p=>!p.required).map(p=>({type:p.type,sku:clean(p.row.SKU),quantity:p.quantity}))));return url.href;}

@@ -5,7 +5,7 @@ host.className='we-nav';host.setAttribute('aria-label','Site navigation');
 const make=(tag,txt,cls)=>{const el=document.createElement(tag);el.textContent=txt;if(cls)el.className=cls;return el};
 const top=make('div','','we-nav-top'),home=make('a','West End Power Equipment');home.href='https://www.westendpower.com/';top.append(home);
 const dealer=make('div','','we-nav-dealer');top.append(dealer);host.append(top);
-const tabs=make('div','','we-nav-tabs'),market=make('a','Marketplace','we-link');market.href='marketplace.html';if(location.pathname.endsWith('marketplace.html'))market.setAttribute('aria-current','page');tabs.append(market);
+const tabs=make('div','','we-nav-tabs');
 const brandTab=make('button','Shop by Brand'),productTab=make('button','Shop by Product');for(const b of [brandTab,productTab]){b.type='button';b.setAttribute('aria-pressed','false');tabs.append(b)}top.insertBefore(tabs,dealer);
 const panel=make('div','','we-nav-panel');panel.hidden=true;host.append(panel);
 const info=make('div','','we-nav-panel we-info');info.hidden=true;host.append(info);
@@ -20,7 +20,7 @@ const clean=v=>String(v??'').trim(),norm=v=>clean(v).toLowerCase(),active=v=>!['
 const map=new Map(),byCategory=new Map();
 function equipmentBrowseUrl(brand,category=''){
 const tractorView=norm(brand)==='yanmar'&&(!clean(category)||norm(category)==='compact tractors');
-return (tractorView?'marketplace.html?':'equipment.html?')+new URLSearchParams({brand,...(category?{category}:{})}).toString()
+return (tractorView?(category?'shop-by-product.html?':'shop-by-brand.html?'):'equipment.html?')+new URLSearchParams({brand,...(category?{category}:{})}).toString()
 }
 function link(text,brand,category){const a=make('a',text,'we-link');a.href=equipmentBrowseUrl(brand,category);return a}
 function clear(){panel.replaceChildren();panel.hidden=false}

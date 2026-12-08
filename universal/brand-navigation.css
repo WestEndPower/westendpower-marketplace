@@ -39,3 +39,5 @@
 
 #market-app .market-chip.market-home{font-size:0}
 @media(max-width:760px){#market-app .market-card-head h3 strong{white-space:normal;overflow-wrap:anywhere;max-width:100%}}
+
+.wep-brand-navigation [aria-current="page"]{background:#ffffff20}
