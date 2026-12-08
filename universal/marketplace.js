@@ -318,7 +318,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
   function renderComponentNavigation(){
     for(const host of [$('#market-context'),$('#market-mobile-context')].filter(Boolean)){
       host.querySelector('.wep-component-nav')?.remove();
-      const html=componentNavigation(),promos=host.querySelector('[data-compact-action="promos"]');if(html){if(promos)promos.insertAdjacentHTML('beforebegin',html);else (host.querySelector('.wep-filter-top')||host).insertAdjacentHTML('beforeend',html);}
+      const html=componentNavigation(),promos=host.querySelector('.market-promotions-link');if(html){if(promos)promos.insertAdjacentHTML('beforebegin',html);else (host.querySelector('.wep-filter-top')||host).insertAdjacentHTML('beforeend',html);}
     }
   }
   let equipmentBrowseState=null;
@@ -1190,9 +1190,9 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     return window.WestEndPromotions.matches(row,state.promoView,DATA.promotionFinance||[]);
   }
 
-  async function ensurePromotionPrograms(view=state.promoView){
+  async function ensurePromotionPrograms(){
     if(!DATA.promotionProgramsRequest){
-      DATA.promotionProgramsRequest=(view==='zero'?window.WestEndPromotions.loadFinanceCatalog(DATA.products):window.WestEndPromotions.loadProgramCatalog(DATA.products)).then(()=>{DATA.promotionProgramsError=false;}).catch(()=>{DATA.promotionProgramsError=true;});
+      DATA.promotionProgramsRequest=window.WestEndPromotions.loadFinanceCatalog(DATA.products).then(()=>{DATA.promotionProgramsError=false;}).catch(()=>{DATA.promotionProgramsError=true;});
     }
     await DATA.promotionProgramsRequest;
   }
@@ -1206,7 +1206,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       const target=new URL('promotions.html?'+new URLSearchParams({promo:value}),document.baseURI||location.href).href;location.href=window.WEPCartHandoff?.url(target)||target;
     });
     const back=document.createElement('a');back.href='promotions.html?promo='+state.promoView;back.textContent='← Promotion categories';back.className='wep-promo-note';host.append(back);
-    if(DATA.promotionProgramsError&&['zero','responders','fleet'].includes(state.promoView)){const note=document.createElement('p');note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
+    if(DATA.promotionProgramsError&&state.promoView==='zero'){const note=document.createElement('p');note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
   }
 
   function marketplaceRowMatches(
@@ -1343,17 +1343,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     );
   }
 
-  function marketplacePromoAvailable(){
-    return (DATA.products||[]).some(row=>
-      marketplaceRowMatches(
-        row,
-        {
-          ignorePromo:true
-        }
-      ) &&
-      marketplaceRowHasPromo(row)
-    );
-  }
   function marketplaceRowsForGroup(group){
     return (DATA.products||[]).filter(row=>
       marketplaceRowMatches(
@@ -1442,8 +1431,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(compactFilters){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
-      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),promoAvailable:marketplacePromoAvailable(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,options),
-        hosts:[context,$('#market-mobile-context')],changed(action){renderTopFilters();renderSidebar();filterFamilies();if(action==='promos')track('marketplace_promos',{active:state.promoOnly});}});
+      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,options),
+        hosts:[context,$('#market-mobile-context')],changed(){renderTopFilters();renderSidebar();filterFamilies();}});
       widthHost.hidden=true;widthHost.innerHTML='';renderComponentNavigation();return;
     }
 
@@ -1543,7 +1532,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         : [];
 
     const packageChoices=marketplacePackageChoices();
-    const promoAvailable=marketplacePromoAvailable();
 
     contextPanel.hidden = !(
       state.category ||
@@ -1551,7 +1539,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       seriesValues.length ||
       modelValues.length ||
       packageChoices.length ||
-      promoAvailable ||
       state.promoOnly
     );
 
@@ -1589,18 +1576,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
             'All Models' +
           '</button>' +
 
-          (
-            promoAvailable || state.promoOnly
-              ? (
-                '<button type="button" ' +
-                  'class="market-chip market-promo-chip' +
-                    (state.promoOnly ? ' active' : '') +
-                  '" data-package-promo="1">' +
-                  'Promos' +
-                '</button>'
-              )
-              : ''
-          ) +
+          '<a class="market-chip market-promotions-link" href="promotions.html">Promotions</a>' +
 
           '<button type="button" ' +
             'class="market-chip' +
@@ -2624,8 +2600,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       }
       const shop=e.target.closest('[data-shop-mode]');
       if(shop){switchComponentBrowse(shop.dataset.shopMode);return;}
-      const promo=e.target.closest('[data-promo-only]');
-      if(promo){ state.promoOnly=!state.promoOnly; renderTopFilters(); filterFamilies(); track('marketplace_promos',{active:state.promoOnly}); return; }
       const c=e.target.closest('[data-category]');
       if(c){ state.category=c.dataset.category||''; state.subcategory=''; state.power=''; resetContext(); renderTopFilters(); renderSidebar(); filterFamilies(); track('marketplace_category',{category:state.category||'all'}); return; }
       const s=e.target.closest('[data-subcategory]');
@@ -2762,23 +2736,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         renderTopFilters();
         renderSidebar();
         filterFamilies();
-        return;
-      }
-      const packagePromo=
-        e.target.closest('[data-package-promo]');
-
-      if(packagePromo){
-        state.promoOnly=!state.promoOnly;
-
-        renderTopFilters();
-        renderSidebar();
-        filterFamilies();
-
-        track(
-          'marketplace_promos',
-          {active:state.promoOnly}
-        );
-
         return;
       }
       const bFilterOpen=
@@ -3099,7 +3056,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       let [products,batteries,chargers,compatibility,financePrograms,settingsRows]=catalog;
       if(window.WEPGeneratedCatalog)products=window.WEPGeneratedCatalog.products(products);
       DATA.products=products;
-      if(['zero','responders','fleet'].includes(new URLSearchParams(location.search).get('promo')))await ensurePromotionPrograms(new URLSearchParams(location.search).get('promo'));
+      if(new URLSearchParams(location.search).get('promo')==='zero')await ensurePromotionPrograms();
       DATA.batteries=batteries;
       DATA.chargers=chargers;
       DATA.compatibility=compatibility;
