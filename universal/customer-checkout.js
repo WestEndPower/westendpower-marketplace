@@ -277,7 +277,7 @@ window.addEventListener('wep:checkout-restored',syncShippingCustomer);
 $('back-to-quote').addEventListener('click',()=>{customerDetailsOpen=true;$('payment-panel').hidden=false;$('review').scrollIntoView({behavior:'smooth'});});
 new MutationObserver(()=>{if(autoQueued)scheduleAutoQuote();}).observe($('update'),{attributes:true,attributeFilter:['disabled']});
 try{const rows=JSON.parse(cartText());if(Array.isArray(rows)&&rows.length)$('lines').innerHTML=window.WEPQuoteLayout.rows(rows,true);}catch(_){}
-try{readCart();loadShippingEligibility();changes();}catch(e){$('choices').hidden=true;$('lines').innerHTML='<tr><td colspan="6" class="quote-empty">Your cart is empty. <a href="marketplace.html">Browse equipment</a> to start a quote.</td></tr>';$('totals').replaceChildren();$('status').textContent=e.message;}
+try{readCart();loadShippingEligibility();changes();}catch(e){$('choices').hidden=true;$('lines').innerHTML='<tr><td colspan="6" class="quote-empty">Your cart is empty. <a href="shop-by-product.html">Browse equipment</a> to start a quote.</td></tr>';$('totals').replaceChildren();$('status').textContent=e.message;}
 })();
 
 // WEP_MARKETPLACE_SECURE_CHECKOUT_V1

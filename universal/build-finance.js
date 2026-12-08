@@ -937,7 +937,7 @@
   const s=currentIdentity(),rows=cart(),remaining=rows.filter(row=>!(clean(row.brandId).toUpperCase()===s.brandId&&row.packageId===s.brandId+':'+s.sku));
   departing=true;cartPaused=true;++generation;controller?.abort();clearTimeout(timer);closeAllComparisons();
   writeCart(remaining);sessionStorage.removeItem(draftKey());sessionStorage.removeItem('wepBuildCheckoutChoices');
-  const back=document.getElementById('return-link')||app.querySelector('.summary-actions a[href]:not([href="cart.html"])');if(back)back.click();else location.assign('marketplace.html?'+new URLSearchParams({brand:s.brandId}));
+  const back=document.getElementById('return-link')||app.querySelector('.summary-actions a[href]:not([href="cart.html"])');if(back)back.click();else location.assign('shop-by-brand.html?'+new URLSearchParams({brand:s.brandId}));
  }
 
  function mount(){

@@ -11,7 +11,7 @@
 </style><link rel="stylesheet" href="universal/equipment-images.css?v=1">
 <script src="universal/dealer-portal-link.js?v=20261024-portal-auth2" defer></script><script src="universal/site-tracking.js?v=20261105-views1" defer></script></head><body><main>
 <div id="we-shared-nav"></div>
-<header><a class="back" href="marketplace.html">← Marketplace</a>
+<header><a class="back" href="shop-by-product.html">← Shop by Product</a>
 <h1 id="page-title">Equipment</h1>
 <p class="note">Browse available models, filter by equipment and power type, and open a product to review its configurations. Product information is supplied by the shared Marketplace catalog.</p></header>
 <div class="filter-row"><div class="filter-group equipment-group"><p class="filter-label">Equipment Type</p><nav id="equipment-filters" class="filters" aria-label="Equipment type filters"></nav></div><div class="filter-group power-group"><p class="filter-label">Power Type</p><nav id="power-filters" class="filters" aria-label="Power type filters"></nav></div></div>
@@ -21,7 +21,7 @@
 const params=new URLSearchParams(location.search),selectedBrand=(params.get('brand')||'STIHL').trim(),selectedCategory=(params.get('category')||'').trim();
 // YANMAR_TRACTOR_FILTER_ROUTE_V1
 if(selectedBrand.toUpperCase()==='YANMAR'&&(!selectedCategory||selectedCategory.toLowerCase()==='compact tractors')){
-location.replace('marketplace.html?'+params.toString());return;
+location.replace('shop-by-product.html?'+params.toString());return;
 }
 document.getElementById('page-title').textContent=selectedBrand+' '+(selectedCategory||'Equipment');
 document.title=selectedBrand+' '+(selectedCategory||'Equipment')+' | West End Marketplace';
