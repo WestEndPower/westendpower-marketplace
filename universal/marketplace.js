@@ -1201,39 +1201,32 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     await DATA.promotionProgramsRequest;
   }
 
-  function promotionResults(){
-    return state.promoOnly&&state.promoView!=='group';
-  }
-
   function groupPromotionControl(){
-    const active=state.promoOnly&&state.promoView==='group';
+    const active=state.promoOnly;
     return '<button type="button" class="market-chip market-promotions-link'+(active?' active':'')+'" data-group-promotions aria-pressed="'+active+'">Promotions</button>';
   }
 
   function renderPromotionControls(){
-    const visible=promotionResults();
-    $('#market-app').toggleAttribute('data-promotion-results',visible);
     let host=$('#market-promotion-controls');
-    if(!host&&!visible)return;
+    if(!host&&!state.promoOnly)return;
     if(!host){host=document.createElement('section');host.id='market-promotion-controls';$('.market-shop-nav').before(host);}
-    host.hidden=!visible;
-    if(!visible)return;
-    document.body.classList.remove('market-mobile-filters-open');
-    window.WestEndPromotions.renderControls(host,state.promoView,null,{categoryLinks:true,dealerAvailable:[...DATA.inventoryByBrand.values()].some(inventory=>inventory.dealerSpecialsReady===true)});
+    host.hidden=!state.promoOnly;
+    if(!state.promoOnly)return;
+    window.WestEndPromotions.renderControls(host,state.promoView,applyShoppingPromotion,{groupOption:true,dealerAvailable:[...DATA.inventoryByBrand.values()].some(inventory=>inventory.dealerSpecialsReady===true)});
     if(DATA.promotionProgramsError&&state.promoView==='zero'){const note=document.createElement('p');note.className='wep-promo-note';note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
   }
 
-  async function toggleGroupPromotions(){
-    state.promoOnly=!(state.promoOnly&&state.promoView==='group');
-    state.promoView='group';
+  async function applyShoppingPromotion(view){
+    state.promoOnly=Boolean(view);
+    state.promoView=view||'group';
     syncMarketplaceUrl(true);
     renderTopFilters();
     renderSidebar();
     filterFamilies();
     track('marketplace_promos');
-    if(!state.promoOnly)return;
+    if(view!=='group'&&view!=='zero')return;
     await ensurePromotionPrograms();
-    if(state.promoOnly&&state.promoView==='group'){
+    if(state.promoOnly&&state.promoView===view){
       renderTopFilters();
       renderSidebar();
       filterFamilies();
@@ -1456,18 +1449,13 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const context=$('#market-context');
     const categoryHost=$('#market-categories');
     const widthHost=$('#market-width');
-    if(promotionResults()){
-      powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=true;
-      $('#market-refine')?.classList.remove('wep-compact-active');
-      return;
-    }
 
     const compactFilters=state.shopMode==='equipment' && (window.WEPGeneratedCatalog || state.category) && window.WEPCompactFilters;
     $('#market-refine')?.classList.toggle('wep-compact-active',!!compactFilters);
     if(compactFilters){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
-      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),promotionControl:groupPromotionControl(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,options),
+      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),promotionControl:groupPromotionControl(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
         hosts:[context,$('#market-mobile-context')],changed(){renderTopFilters();renderSidebar();filterFamilies();}});
       widthHost.hidden=true;widthHost.innerHTML='';renderComponentNavigation();return;
     }
@@ -2654,7 +2642,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         return;
       }
 
-      if(e.target.closest('[data-group-promotions]')){void toggleGroupPromotions();return;}
+      if(e.target.closest('[data-group-promotions]')){void applyShoppingPromotion(state.promoOnly?'':'group');return;}
 
       if(e.target.closest('[data-market-home]')){
         returnMarketplaceHome();return;

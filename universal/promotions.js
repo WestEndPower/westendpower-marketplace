@@ -82,20 +82,12 @@
    dialog.addEventListener('close',()=>{dialog.remove();resolve(accepted);},{once:true});dialog.showModal();
   });
  }
- function renderControls(host,view,onChange,{dealerAvailable=false,categoryLinks=false,allowClear=false}={}){
+ function renderControls(host,view,onChange,{dealerAvailable=false,groupOption=false,allowClear=false}={}){
   host.replaceChildren();host.className='wep-promo-controls';
   const buttons=document.createElement('div');buttons.className='wep-promo-buttons';buttons.setAttribute('role','group');buttons.setAttribute('aria-label','Promotion type');
-  if(categoryLinks){
-   const all=document.createElement('a');all.href='promotions.html';all.textContent='All Promotions';buttons.append(all);
-  }
-  for(const [value,label] of Object.entries(views)){
+  const options=groupOption?[['group','All Promotions'],...Object.entries(views)]:Object.entries(views);
+  for(const [value,label] of options){
    if(value==='dealer'&&!dealerAvailable&&view!=='dealer')continue;
-   if(categoryLinks){
-    const link=document.createElement('a');
-    link.href='promotions.html?'+new URLSearchParams({promo:value});link.textContent=label;
-    if(value===view)link.setAttribute('aria-current','true');
-    buttons.append(link);continue;
-   }
    const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.promotionView=value;button.setAttribute('aria-pressed',String(value===view));
    button.onclick=async()=>{
     if(value===view){if(allowClear)onChange('');return;}
