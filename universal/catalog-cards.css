@@ -398,3 +398,5 @@
 .pp-selected-inventory .pp-stock-location{display:flex;align-items:center;gap:12px;border-top:1px solid #ccd9cd;padding:10px 0}.pp-selected-inventory .pp-stock-location>strong{flex:0 0 95px;font-size:14px}.pp-selected-inventory .pp-stock-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0}.pp-selected-inventory .pp-stock-actions a{padding:7px 10px;border:1px solid #9ebda7;border-radius:5px;color:#155d2d;text-decoration:none;font-size:13px}.pp-selected-inventory .pp-stock-locations{margin-bottom:12px}@media(max-width:480px){.pp-selected-inventory .pp-stock-location{align-items:flex-start;gap:7px}.pp-selected-inventory .pp-stock-location>strong{flex-basis:83px}.pp-selected-inventory .pp-stock-actions{gap:6px}.pp-selected-inventory .pp-stock-actions a{padding:8px 5px;font-size:12px}}
 
 .pp-selected-inventory .pp-stock-description{font-size:13px;line-height:1.45;margin:0 0 10px;color:#4c5c51}
+
+#market-app .wep-restored-card .market-card-action-row a.pp-add-cart{display:flex;align-items:center;justify-content:center;gap:4px;text-decoration:none}
