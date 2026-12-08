@@ -6,7 +6,7 @@
   const market='https://westendpower.github.io/westendpower-marketplace/';
   const api='https://westendpower-configurator-api.westendpower-nm.workers.dev';
   const names={BILLYGOAT:'Billy Goat',GREENWORKS:'Greenworks',HONDA:'Honda',MITM:'Mi-T-M',REDMAX:'RedMax',STIHL:'STIHL',TORO:'Toro',YANMAR:'Yanmar'};
-  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=market+'universal/brand-navigation.css?v=20261106-menu-contrast1';document.head.append(stylesheet);
+  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=market+'universal/brand-navigation.css?v=20261208-direct-brands';document.head.append(stylesheet);
   const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el;};
   const controllers=[];
   let profiles=[],published=[],loaded=false;
@@ -26,14 +26,31 @@
     nav.append(back);
     for(const profile of profiles){
       const id=String(profile.id).toUpperCase(),label=names[id]||profile.name||id;
-      const menu=document.createElement('details'),summary=text('summary',label),links=document.createElement('div');links.className='wep-menu';menu.append(summary,links);
-      const all=text('a','All '+label+' Equipment');all.href=market+'shop-by-brand.html?'+new URLSearchParams({brand:id});links.append(all);
+      const brandLink=text('a',label);
+      brandLink.href=market+'shop-by-brand.html?'+new URLSearchParams({brand:id});
+      if(location.pathname.endsWith('/shop-by-brand.html')&&new URLSearchParams(location.search).get('brand')===id){
+        brandLink.setAttribute('aria-current','page');
+      }
+
+      const links=document.createElement('div');
+      links.className='wep-menu';
       const seen=new Set();
       for(const page of published.find(b=>b.id===id)?.pages||[]){
         const href=safePage(page.url);if(!href||seen.has(href))continue;seen.add(href);
         const link=text('a',String(page.label||'Equipment'));link.href=href;links.append(link);
       }
-      nav.append(menu);
+      if(!links.children.length){
+        nav.append(brandLink);
+        continue;
+      }
+
+      const group=document.createElement('div');
+      group.className='wep-brand-link-group';
+      const menu=document.createElement('details'),summary=document.createElement('summary');
+      summary.setAttribute('aria-label','Published '+label+' pages');
+      menu.append(summary,links);
+      group.append(brandLink,menu);
+      nav.append(group);
     }
     if(!loaded&&!profiles.length){const message=text('span','Loading brands…');message.setAttribute('role','status');nav.append(message);}
   }
