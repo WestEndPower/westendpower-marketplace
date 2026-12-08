@@ -49,7 +49,9 @@
       const controller={nav,original:[...nav.childNodes],mode:false};controllers.push(controller);
       nav.addEventListener('click',event=>{
         const trigger=event.target.closest('a,summary');if(!trigger||controller.mode)return;
-        const anchor=trigger.matches('a')&&new URL(trigger.href).pathname.endsWith('/shop-by-brand.html');
+        const href=trigger.matches('a')?new URL(trigger.href):null;
+        // Brand-specific links go straight to the selected brand's category grid.
+        const anchor=href?.pathname.endsWith('/shop-by-brand.html')&&!href.searchParams.has('brand');
         if(!anchor&&!(trigger.matches('summary')&&trigger.closest('#wep-home-brands')))return;
         event.preventDefault();event.stopImmediatePropagation();controller.mode=true;render(controller);
       },true);
