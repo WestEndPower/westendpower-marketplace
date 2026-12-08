@@ -705,6 +705,13 @@ html,body,.market-shell,.market-top-panel,#we-shared-nav{background:#176A14}
 .shop-brand-card .shop-brand-powers button:hover{background:#edf4e9;border-color:#176A14}
 .shop-brand-card .shop-carousel-window{display:block;padding-top:7px}
 .shop-brand-card .shop-carousel-controls{margin-top:4px}
+.shop-category-card .shop-slide{width:100%;display:flex;flex-direction:column;align-items:center}
+.shop-category-card .shop-product-powers{display:flex;align-items:center;justify-content:center;gap:5px;min-height:40px;width:90%;padding:7px 0 3px;flex-wrap:wrap}
+.shop-category-card .shop-product-powers button{background:#fff;color:#25462c;border:1px solid #9aa99c;border-bottom:2px solid #718874;border-radius:5px;padding:6px 8px;min-height:30px;font-size:12px;font-weight:800;cursor:pointer}
+.shop-category-card .shop-product-powers button:hover{background:#edf4e9;border-color:#176A14}
+.shop-category-card .shop-carousel-window{display:block;padding-top:7px}
+.shop-category-card .shop-carousel-controls{margin-top:4px}
+#market-app.shop-category-home [data-mobile-filters-open]{display:none}
 </style><style>
 /* WEP_NAVIGATION_TRIANGLES_V1: encoding-independent dropdown indicators. */
 .wep-nav summary::after{content:''!important;display:inline-block!important;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid currentColor;border-bottom:0;margin-left:7px;vertical-align:middle}
@@ -755,7 +762,7 @@ html{scrollbar-gutter:stable}
     </div>
   </section>
 
-  <section class="market-top" aria-label="Primary product filters">
+  <section class="market-top" aria-label="Browse equipment">
     <div id="market-category-panel" class="market-top-panel">
       <div class="shop-browse-intro"><button type="button" class="shop-carousel-pause" id="shop-carousel-pause" aria-pressed="false">Pause rotation</button></div><div id="market-categories" class="market-chip-row market-category-row"></div>
       <div id="market-width" class="market-chip-row" hidden=""></div>
@@ -2090,7 +2097,7 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
       Boolean(clean(state.search) || state.category || state.subcategory ||
         state.deck || state.use || state.power || state.seriesOrEngine || state.width ||
         state.seriesFilter || state.modelFilter || state.packageFilter) ||
-      state.brand.size>0 || state.availability.size>0 ||
+      state.availability.size>0 ||
       state.buyOnline || state.promoOnly ||
       Array.from(state.specFilters.values()).some(values=>values.size>0) ||
       state.hpRanges.size>0 || state.packageComponents.size>0;
@@ -2181,13 +2188,10 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
   }
 
   function renderDynamicBrands(){
-    const brands=distinct(activeFamilies()
-      .filter(f=>marketplaceFamilyMatches(f,true))
-      .map(f=>f.brand)).sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
-    const eligible=new Set(brands);
-    for(const brand of state.brand){
-      if(!eligible.has(brand))state.brand.delete(brand);
-    }
+    const brands=distinct([
+      ...state.brand,
+      ...activeFamilies().filter(f=>marketplaceFamilyMatches(f,true)).map(f=>f.brand)
+    ]).sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'}));
     $('#filter-brand').innerHTML=brands.map(b=>
       '<label><input type="checkbox" data-brand="'+esc(b)+'"'+
       (state.brand.has(b)?' checked':'')+'> <span>'+esc(b)+'</span></label>'
@@ -2544,6 +2548,32 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
     ) || null;
   }
 
+  function renderBrandCategoryCards(){
+    const brandRows=DATA.products.filter(row=>
+      truthy(row.Active) && state.brand.has(clean(row.BrandID||row.BrandName).toUpperCase())
+    );
+    return distinct(brandRows.map(row=>row.Category))
+      .filter(category=>!/^(batteries|chargers)$/i.test(category))
+      .map((category,categoryIndex)=>{
+        const rows=brandRows.filter(p=>clean(p.Category)===category);
+        const subs=distinct(rows.map(p=>clean(p.SubCategory)).filter(Boolean)).sort((a,b)=>a.localeCompare(b)).slice(0,4);
+        const choices=subs.length?subs:[''];
+        const categoryAttr=' data-category="'+esc(category)+'"';
+        return '<article class="shop-tile shop-carousel shop-category-card" data-slide="0" data-count="'+choices.length+'" data-offset="'+categoryIndex+'" aria-label="'+esc(category)+'"><h2 class="shop-tile-heading"><button type="button" class="shop-tile-name"'+categoryAttr+'>'+esc(category)+'</button></h2><div class="shop-carousel-window">'+choices.map((sub,index)=>{
+          const matching=rows.filter(p=>!sub||clean(p.SubCategory)===sub);
+          const images=matching.map(p=>clean(p.ImageURL)).filter(Boolean);
+          const image=images.length?images[Math.floor(Math.random()*images.length)]:'';
+          const order=['Manual','Electric','Battery','Gas','Diesel'];
+          const powers=distinct(matching.map(p=>clean(p.PowerType)).filter(value=>order.some(power=>power.toLowerCase()===value.toLowerCase()))).sort((a,b)=>{
+            const rank=v=>{const i=order.findIndex(x=>x.toLowerCase()===v.toLowerCase());return i<0?99:i};return rank(a)-rank(b)||a.localeCompare(b);
+          }).slice(0,3);
+          const subAttr=sub?' data-subcategory="'+esc(sub)+'"':'';
+          return '<div class="shop-slide"'+(index?' hidden':'')+'><div class="shop-subtile"><button type="button" class="shop-subimage"'+categoryAttr+' aria-label="'+esc('View all '+category)+'">'+(image?'<img loading="lazy" src="'+esc(image)+'" alt="" onerror="this.hidden=true;this.parentElement.textContent=\'View equipment\'">':'<span>View equipment</span>')+'</button><button type="button" class="shop-sublabel"'+categoryAttr+subAttr+'>'+esc(sub||'View All')+'</button></div><div class="shop-product-powers">'+powers.map(power=>'<button type="button"'+categoryAttr+subAttr+' data-category-power="'+esc(power)+'">'+esc(power)+'</button>').join('')+'</div></div>';
+
+        }).join('')+'</div><div class="shop-carousel-controls">'+'<button type="button" data-slide-direction="-1" aria-label="'+esc('Previous '+category+' type')+'">&lsaquo;</button><span class="shop-slide-position">1 / '+choices.length+'</span><button type="button" data-slide-direction="1" aria-label="'+esc('Next '+category+' type')+'">&rsaquo;</button>'+'</div></article>';
+      }).join('');
+  }
+
   function renderTopFilters(){
     renderPromotionControls();
     const homeButton='<button type="button" class="market-chip market-home" data-market-home aria-label="Return to all brands">Home</button>';
@@ -2580,17 +2610,20 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
     powerWrap.hidden=true;
     powerHost.innerHTML='';
 
-    const categories=
-      distinct(
-        DATA.products.filter(p=>truthy(p.Active)&&(!state.promoOnly||marketplaceRowHasPromo(p))).map(p=>clean(p.Category))
-      ).filter(x=>
-        !/^batteries|chargers$/i.test(x)
-      );
-
-    if(marketplaceHasSelection()){
-      categoryPanel.hidden=true;
-    }else{
+    if(!marketplaceHasSelection()){
       categoryPanel.hidden=false;
+      contextPanel.hidden=true;
+      context.innerHTML='';
+      $('#market-mobile-context').innerHTML='';
+      widthHost.hidden=true;
+      widthHost.innerHTML='';
+
+      if(state.brand.size){
+        categoryHost.innerHTML=renderBrandCategoryCards();
+        if(!categoryHost.innerHTML)categoryHost.textContent='No equipment categories are available for this brand.';
+        return;
+      }
+
       const profiles=marketplaceBrandProfiles().filter(profile=>DATA.products.some(p=>truthy(p.Active)&&clean(p.BrandID||p.BrandName).toUpperCase()===profile.id.toUpperCase()));
       const names={BILLYGOAT:'Billy Goat',GREENWORKS:'Greenworks',HONDA:'Honda',MITM:'Mi-T-M',REDMAX:'RedMax',STIHL:'STIHL',TORO:'Toro',YANMAR:'Yanmar'};
       const colors={BILLYGOAT:'#00653d',GREENWORKS:'#447a12',HONDA:'#c00000',MITM:'#003b70',REDMAX:'#ba1425',STIHL:'#aa4b00',TORO:'#c00025',YANMAR:'#bb002a'};
@@ -2612,8 +2645,10 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
 
         }).join('')+'</div><div class="shop-carousel-controls"><button type="button" data-slide-direction="-1" aria-label="'+esc('Previous '+name+' category')+'">&lsaquo;</button><span class="shop-slide-position">1 / '+choices.length+'</span><button type="button" data-slide-direction="1" aria-label="'+esc('Next '+name+' category')+'">&rsaquo;</button></div></article>';
       }).join('');
+      return;
     }
 
+    categoryPanel.hidden=true;
     const scoped=DATA.equipmentFamilies.filter(f=>
       (!state.category || f.category===state.category) &&
       (!state.subcategory || f.subcategory===state.subcategory) &&
@@ -3668,7 +3703,7 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
     state.brand.clear();
     clean(params.get('brand'))
       .split(',')
-      .map(clean)
+      .map(value=>clean(value).toUpperCase())
       .filter(Boolean)
       .forEach(value=>state.brand.add(value));
 
@@ -3731,6 +3766,7 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
       const brandButton=e.target.closest('[data-shop-brand]');
       if(brandButton){
         state.brand=new Set([brandButton.dataset.shopBrand]);state.category=brandButton.dataset.brandCategory||'';state.subcategory='';state.power=brandButton.dataset.brandPower||'';resetContext();
+        syncMarketplaceUrl(true);
         renderTopFilters();renderSidebar();filterFamilies();track('shop_by_brand',{brand:brandButton.dataset.shopBrand});return;
       }
 
@@ -3765,7 +3801,17 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
       const promo=e.target.closest('[data-promo-only]');
       if(promo){ state.promoOnly=!state.promoOnly; renderTopFilters(); filterFamilies(); track('marketplace_promos',{active:state.promoOnly}); return; }
       const c=e.target.closest('[data-category]');
-      if(c){ state.category=c.dataset.category||''; state.subcategory=c.dataset.subcategory||''; state.power=''; resetContext(); renderTopFilters(); renderSidebar(); filterFamilies(); track('marketplace_category',{category:state.category||'all'}); return; }
+      if(c){
+        const fromCategoryGrid=Boolean(c.closest('.shop-category-card'));
+        state.category=c.dataset.category||'';
+        state.subcategory=c.dataset.subcategory||'';
+        state.power=c.dataset.categoryPower||'';
+        resetContext();
+        if(fromCategoryGrid)syncMarketplaceUrl(true);
+        renderTopFilters();renderSidebar();filterFamilies();
+        track('marketplace_category',{category:state.category||'all'});
+        return;
+      }
       const s=e.target.closest('[data-subcategory]');
       if(s){
         const v=s.dataset.subcategory||'';
@@ -4048,7 +4094,12 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
       const f=activeFamilies().find(f=>f.key===el.dataset.cartQty);
       if(f)selectCardVariant(f,cardSelectionFor(f).index,Number(el.value));
     });
-    $('#market-search').addEventListener('input',e=>{ state.search=e.target.value; filterFamilies(); });
+    $('#market-search').addEventListener('input',e=>{
+      const showingProducts=marketplaceHasSelection();
+      state.search=e.target.value;
+      if(showingProducts!==marketplaceHasSelection())renderTopFilters();
+      filterFamilies();
+    });
     $('#market-clear').addEventListener('click',()=>{
       if(window.WEPGeneratedCatalog){history.replaceState(null,'',new URL(window.WEPGeneratedCatalog.resetURL(location.pathname),location.href).href);applyMarketplaceUrl();renderTopFilters();renderSidebar();filterFamilies();track('marketplace_clear_filters');return;}
       state.shopMode='equipment';state.category='';state.subcategory='';state.use='';state.deck='';state.power='';state.seriesOrEngine='';state.width='';state.brand.clear();state.availability.clear();state.buyOnline=false;state.promoOnly=false;state.promoView='current';state.search='';state.specFilters.clear();state.packageFilter='';
@@ -4281,6 +4332,12 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
   }
 
   window.addEventListener('popstate',()=>{
+    state.specFilters.clear();
+    state.packageComponents.clear();
+    state.hpRanges.clear();
+    state.packageFilter='';
+    state.openBFilter='';
+    state.seriesModelView='';
     applyMarketplaceUrl();
     renderTopFilters();
     renderSidebar();
