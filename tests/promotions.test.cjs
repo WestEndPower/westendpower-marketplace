@@ -140,41 +140,42 @@ test('Sale / Discount includes active public sale prices and customer rebates ac
  assert.equal(p.matches({...sale,SalePrice:'0',MinimumDealerProfit:'100'},'sale',[],day),false);
 });
 
-test('the default Promotions grid includes only current public and dealer offers',async()=>{
+test('the Shop by Product tile grid uses the shopping catalog and shows only current promoted categories in promotion mode',()=>{
  const vm=require('node:vm');
- const mockDay='2026-12-08';
- const products=[
-  ['Augers','NO-OFFER','',''],
-  ['Mowers','SALE','1200','2026-12-01'],
-  ['Snow Blowers','COMING','1200','2026-12-10'],
-  ['Concrete Saws','DEALER','',''],
-  ['Compact Tractors','ZERO','','']
- ].map(([Category,SKU,SalePrice,SaleStartDate])=>({Category,SKU,SalePrice,SaleStartDate,MSRP:'1500',Active:'T',BrandID:'STIHL',FinancingEligible:'T'}));
- const headers=Object.keys(products[0]),productSources=[{headers,encoding:'dense',rows:products.map(row=>headers.map(h=>row[h]))}];
- const bundle={schema:1,productSources,financeSources:[{headers:[],rows:[]}]};
- const node=()=>({addEventListener(){},setAttribute(){},querySelectorAll:()=>[]});
- const entries=new Map(),events={},location=new URL('https://test.invalid/promotions.html');
- const document={getElementById(k){if(!entries.has(k))entries.set(k,node());return entries.get(k);}};
- let change,view;
- const window={dispatchEvent(){},addEventListener(name,callback){events[name]=callback;},WestEndPromotions:{
-  ...p,today:()=>mockDay,matches:(row,type,programs)=>p.matches(row,type,programs,mockDay),
-  renderControls(_host,selected,onChange){view=selected;change=onChange;},
-  async loadFinanceCatalog(rows){rows.find(row=>row.SKU==='ZERO').PromotionZeroFinance='T';}
- }};
- const fetch=async url=>({ok:true,json:async()=>url.includes('inventory-availability')?
-  {dealerSpecialsVersion:1,availability:[{sku:'DEALER',dealerSpecial:true}]}:bundle});
- vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../universal/promotions-page.js'),'utf8'),{
-  document,window,location,URL,URLSearchParams,Event,console,fetch,matchMedia:()=>({matches:false}),
-  setInterval(){},history:{pushState(_state,_title,url){location.href=url;}}
- });
- await new Promise(resolve=>setImmediate(resolve));
- const grid=entries.get('promo-categories');
- assert.equal(view,'');
- assert.doesNotMatch(grid.innerHTML,/Augers|Snow Blowers/);
- assert.match(grid.innerHTML,/promo=group&amp;category=Mowers/);
- assert.match(grid.innerHTML,/promo=group&amp;category=Compact\+Tractors/);
- assert.match(grid.innerHTML,/promo=dealer&amp;category=Concrete\+Saws/);
- change('coming');assert.match(grid.innerHTML,/Snow Blowers/);
- change('');assert.doesNotMatch(grid.innerHTML,/Augers|Snow Blowers/);
- location.search='?promo=dealer';events.popstate();assert.doesNotMatch(grid.innerHTML,/Mowers/);
+ const page=fs.readFileSync(path.resolve(__dirname,'../shop-by-product.html'),'utf8');
+ const slice=(from,to)=>page.slice(page.indexOf('  function '+from+'('),page.indexOf('  '+to));
+ const data=[
+  {Category:'Augers',Active:'T'},
+  {Category:'Mowers',Active:'T',sale:true},
+  {Category:'Concrete Saws',Active:'T',dealer:true},
+  {Category:'Compact Tractors',Active:'T',zero:true},
+  {Category:'Snow Blowers',Active:'T',coming:true},
+  {Category:'Blowers',Active:'F',sale:true}
+ ];
+ const state={shopMode:'equipment',brand:new Set(),availability:new Set(),specFilters:new Map(),hpRanges:new Set(),packageComponents:new Set(),promoOnly:true,promoView:'group'};
+ const {marketplaceHasSelection,categoryBrowseRows,categoryTileAttributes}=vm.runInNewContext(
+  slice('marketplaceHasSelection','function marketplaceFamilyMatches(')+slice('categoryBrowseRows','function renderTopFilters(')+
+  ';({marketplaceHasSelection,categoryBrowseRows,categoryTileAttributes});',{
+   window:{},state,DATA:{products:data},clean:v=>String(v??'').trim(),truthy:v=>v==='T',esc:String,
+   marketplaceRowHasPromo:(row,view=state.promoView)=>view==='group'?row.sale||row.zero:row[view]
+  });
+ assert.equal(marketplaceHasSelection(),false);
+ assert.deepEqual(categoryBrowseRows().map(row=>row.Category),['Mowers','Concrete Saws','Compact Tractors']);
+ assert.match(categoryTileAttributes('Concrete Saws',[data[2]]),/data-category-promo="dealer"/);
+ assert.doesNotMatch(categoryTileAttributes('Mowers',[data[1]]),/data-category-promo/);
+ state.category='Mowers';assert.equal(marketplaceHasSelection(),true);
+ state.promoView='coming';assert.deepEqual(categoryBrowseRows().map(row=>row.Category),['Snow Blowers']);
+ state.promoOnly=false;assert.deepEqual(categoryBrowseRows().map(row=>row.Category),data.slice(0,5).map(row=>row.Category));
+});
+
+test('older Promotions URLs open the same shopping page with the requested promotion and group',()=>{
+ const vm=require('node:vm');
+ const redirect=fs.readFileSync(path.resolve(__dirname,'../promotions.html'),'utf8').match(/<script>([\s\S]+?)<\/script>/)[1];
+ for(const [query,expected] of [['','?promo=group'],['?promo=dealer&category=Concrete+Saws','?promo=dealer&category=Concrete+Saws']]){
+  const href='https://westendpower.github.io/westendpower-marketplace/promotions.html'+query;
+  let target;
+  vm.runInNewContext(redirect,{URL,URLSearchParams,location:{href,search:query,hash:'',replace:url=>{target=new URL(url);}}});
+  assert.equal(target.pathname,'/westendpower-marketplace/shop-by-product.html');
+  assert.equal(target.search,expected);
+ }
 });
