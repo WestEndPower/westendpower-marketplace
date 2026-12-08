@@ -8,6 +8,11 @@
   const names={BILLYGOAT:'Billy Goat',GREENWORKS:'Greenworks',HONDA:'Honda',MITM:'Mi-T-M',REDMAX:'RedMax',STIHL:'STIHL',TORO:'Toro',YANMAR:'Yanmar'};
   const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=market+'universal/brand-navigation.css?v=20261208-brand-links-only';document.head.append(stylesheet);
   const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el;};
+  function navLink(label,href){
+    const link=text('a',label);
+    link.href=href;
+    return link;
+  }
   const controllers=[];
   let profiles=[],loaded=false;
   function close(nav,keep){nav.querySelectorAll('details').forEach(menu=>{if(menu!==keep)menu.open=false;});}
@@ -20,13 +25,12 @@
   }
   function render(controller){
     const {nav}=controller;nav.replaceChildren();nav.classList.add('wep-brand-navigation');nav.setAttribute('aria-label','Shop by brand');
-    const back=text('a','← Marketplace');back.href=market+'marketplace.html';
+    const back=navLink('← Marketplace',market+'marketplace.html');
     back.addEventListener('click',event=>{event.preventDefault();controller.mode=false;nav.classList.remove('wep-brand-navigation');nav.setAttribute('aria-label','Site navigation');nav.replaceChildren(...controller.original);back.blur();nav.querySelector('a,summary')?.focus();});
-    nav.append(back);
+    nav.append(back,navLink('Shop by Product',market+'shop-by-product.html'));
     for(const profile of profiles){
       const id=String(profile.id).toUpperCase(),label=names[id]||profile.name||id;
-      const brandLink=text('a',label);
-      brandLink.href=market+'shop-by-brand.html?'+new URLSearchParams({brand:id});
+      const brandLink=navLink(label,market+'shop-by-brand.html?'+new URLSearchParams({brand:id}));
       if(location.pathname.endsWith('/shop-by-brand.html')&&new URLSearchParams(location.search).get('brand')===id){
         brandLink.setAttribute('aria-current','page');
       }
@@ -34,6 +38,13 @@
       nav.append(brandLink);
     }
     if(!loaded&&!profiles.length){const message=text('span','Loading brands…');message.setAttribute('role','status');nav.append(message);}
+    const cart=navLink('Cart',market+'cart.html');
+    cart.className='wep-cart';
+    nav.append(
+      navLink('Promotions',market+'promotions.html'),
+      navLink('Contact','https://www.westendpower.com/contactus'),
+      cart
+    );
   }
   function refresh(){controllers.filter(c=>c.mode).forEach(render);}
   function applyProfiles(values){
