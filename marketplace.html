@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+(() => {
+  if (!location.pathname.endsWith('/marketplace.html')) return;
+  const params = new URLSearchParams(location.search);
+  const brand = params.get('brand')?.trim();
+  if (params.size !== 1 || !brand || !/^[a-z0-9_-]+$/i.test(brand)) return;
+  const destination = new URL('shop-by-brand.html', location.href);
+  destination.searchParams.set('brand', brand.toUpperCase());
+  destination.hash = location.hash;
+  location.replace(destination.href);
+})();
+</script>
 <script src="universal/cart-handoff.js?v=20261106-page-origin1"></script>
 <meta charset="utf-8"><link rel="preload" href="data/marketplace-catalog.json?v=78e625daa5570784" as="fetch" crossorigin="anonymous" data-marketplace-catalog>
 <meta charset="utf-8">
@@ -538,7 +550,7 @@ html{scrollbar-gutter:stable}
     </div>
   <div class="wep-dealer-portal-bar wep-dealer-portal-inline"><a href="https://westendpower-configurator-api.westendpower-nm.workers.dev/dealer-portal" target="_blank" rel="noopener noreferrer" aria-label="Dealer Portal (opens in a new tab)">Dealer Portal</a></div>
   </header>
-<div id="we-shared-nav"><nav class="wep-nav"><a href="marketplace.html" aria-current="page">Shop Marketplace</a> <a href="shop-by-product.html">Shop by Product</a><details id="wep-home-brands"><summary>Shop by Brand</summary><div class="wep-menu"><a href="marketplace.html?brand=BILLYGOAT" style="color:#00653d;">Billy Goat</a> <a href="marketplace.html?brand=GREENWORKS" style="color:#447a12;">Greenworks</a> <a href="marketplace.html?brand=HONDA" style="color:#c00000;">Honda</a> <a href="marketplace.html?brand=MITM" style="color:#003b70;">Mi-T-M</a> <a href="marketplace.html?brand=REDMAX" style="color:#ba1425;">RedMax</a> <a href="marketplace.html?brand=STIHL" style="color:#aa4b00;">STIHL</a> <a href="marketplace.html?brand=TORO" style="color:#c00025;">Toro</a> <a href="marketplace.html?brand=YANMAR" style="color:#bb002a;">Yanmar</a></div></details><a href="promotions.html">Promotions</a> <a href="https://www.westendpower.com/#wep-home-service">Service &amp; Parts</a><details><summary>Locations</summary><div class="wep-menu wep-locations"><a href="https://www.westendpower.com/danbury">Danbury, CT</a> <a href="https://www.westendpower.com/new-milford">New Milford, CT</a> <!-- Add future location links here, using the same format. --></div></details><a href="https://www.westendpower.com/contactus">Contact</a> <a class="wep-cart" href="cart.html">Cart</a></nav></div><div id="market-loading">Loading product catalog...</div><section id="market-refine" class="market-refine" aria-labelledby="market-filter-title">
+<div id="we-shared-nav"><nav class="wep-nav"><a href="marketplace.html" aria-current="page">Shop Marketplace</a> <a href="shop-by-product.html">Shop by Product</a><details id="wep-home-brands"><summary>Shop by Brand</summary><div class="wep-menu"><a href="shop-by-brand.html?brand=BILLYGOAT" style="color:#00653d;">Billy Goat</a> <a href="shop-by-brand.html?brand=GREENWORKS" style="color:#447a12;">Greenworks</a> <a href="shop-by-brand.html?brand=HONDA" style="color:#c00000;">Honda</a> <a href="shop-by-brand.html?brand=MITM" style="color:#003b70;">Mi-T-M</a> <a href="shop-by-brand.html?brand=REDMAX" style="color:#ba1425;">RedMax</a> <a href="shop-by-brand.html?brand=STIHL" style="color:#aa4b00;">STIHL</a> <a href="shop-by-brand.html?brand=TORO" style="color:#c00025;">Toro</a> <a href="shop-by-brand.html?brand=YANMAR" style="color:#bb002a;">Yanmar</a></div></details><a href="promotions.html">Promotions</a> <a href="https://www.westendpower.com/#wep-home-service">Service &amp; Parts</a><details><summary>Locations</summary><div class="wep-menu wep-locations"><a href="https://www.westendpower.com/danbury">Danbury, CT</a> <a href="https://www.westendpower.com/new-milford">New Milford, CT</a> <!-- Add future location links here, using the same format. --></div></details><a href="https://www.westendpower.com/contactus">Contact</a> <a class="wep-cart" href="cart.html">Cart</a></nav></div><div id="market-loading">Loading product catalog...</div><section id="market-refine" class="market-refine" aria-labelledby="market-filter-title">
     <h2 id="market-filter-title">Marketplace Filters <small>Category, power, models and packages</small></h2>
   <section class="market-shop-nav" aria-label="Shop type and power type">
     <div id="market-shop-tabs" class="market-shop-tabs"></div>
@@ -658,7 +670,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 <script src="brand-settings.js"></script>
-<script src="universal/navigation-dropdowns.js?v=20261107-trace-startup1"></script>
+<script src="universal/navigation-dropdowns.js?v=20261208-brand-links"></script>
 <script src="universal/payment-pricing.js?v=20261101-fast-finance1"></script>
 <script src="universal/marketplace.js?v=20261107-mobile-lcp1"></script>
 <a id="market-cart-float" class="market-cart-float" href="cart.html" aria-label="Open cart">
