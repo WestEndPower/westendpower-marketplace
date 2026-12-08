@@ -1,4 +1,4 @@
-/* Published builder pages and workbook brands share one navigation. */
+/* Manufacturer navigation for Marketplace shopping pages. */
 (() => {
   'use strict';
   if(window.wepBrandNavigationReady)return;
@@ -6,11 +6,10 @@
   const market='https://westendpower.github.io/westendpower-marketplace/';
   const api='https://westendpower-configurator-api.westendpower-nm.workers.dev';
   const names={BILLYGOAT:'Billy Goat',GREENWORKS:'Greenworks',HONDA:'Honda',MITM:'Mi-T-M',REDMAX:'RedMax',STIHL:'STIHL',TORO:'Toro',YANMAR:'Yanmar'};
-  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=market+'universal/brand-navigation.css?v=20261208-direct-brands';document.head.append(stylesheet);
+  const stylesheet=document.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=market+'universal/brand-navigation.css?v=20261208-brand-links-only';document.head.append(stylesheet);
   const text=(tag,value)=>{const el=document.createElement(tag);el.textContent=value;return el;};
   const controllers=[];
-  let profiles=[],published=[],loaded=false;
-  function safePage(value){try{const url=new URL(value);return url.origin===api&&/^\/pages\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.pathname)&&!url.search&&!url.hash?url.href:'';}catch{return '';}}
+  let profiles=[],loaded=false;
   function close(nav,keep){nav.querySelectorAll('details').forEach(menu=>{if(menu!==keep)menu.open=false;});}
   function wire(nav){
     if(nav.dataset.brandEventsReady)return;nav.dataset.brandEventsReady='1';
@@ -32,25 +31,7 @@
         brandLink.setAttribute('aria-current','page');
       }
 
-      const links=document.createElement('div');
-      links.className='wep-menu';
-      const seen=new Set();
-      for(const page of published.find(b=>b.id===id)?.pages||[]){
-        const href=safePage(page.url);if(!href||seen.has(href))continue;seen.add(href);
-        const link=text('a',String(page.label||'Equipment'));link.href=href;links.append(link);
-      }
-      if(!links.children.length){
-        nav.append(brandLink);
-        continue;
-      }
-
-      const group=document.createElement('div');
-      group.className='wep-brand-link-group';
-      const menu=document.createElement('details'),summary=document.createElement('summary');
-      summary.setAttribute('aria-label','Published '+label+' pages');
-      menu.append(summary,links);
-      group.append(brandLink,menu);
-      nav.append(group);
+      nav.append(brandLink);
     }
     if(!loaded&&!profiles.length){const message=text('span','Loading brands…');message.setAttribute('role','status');nav.append(message);}
   }
@@ -80,8 +61,19 @@
     else (window.WEPReadMarketplaceCatalog?window.WEPReadMarketplaceCatalog(market+'data/marketplace-catalog.json'):fetch(market+'data/marketplace-catalog.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json();})).then(data=>{
       const active=src=>{const index=src.headers?.indexOf('Active');if(index<0)return false;return (src.rows||[]).some(row=>{let value;if(src.encoding==='sparse'){for(let i=0;i<row.length;i+=2)if(row[i]===index){value=row[i+1];break;}}else value=row[index];return /^(T|TRUE|Y|YES|1)$/i.test(String(value||'').trim());});};
       applyProfiles((data.productSources||[]).filter(active).map(src=>({id:src.brand,name:src.brand})));
-    }).catch(()=>{profiles=published.map(b=>({id:b.id,name:b.label}));loaded=true;refresh();});
-    fetch(api+'/pages/navigation.json',{cache:'no-store',credentials:'omit'}).then(r=>{if(!r.ok)throw Error('Pages unavailable');return r.json();}).then(data=>{published=Array.isArray(data.brands)?data.brands:[];loaded=true;if(!profiles.length)applyProfiles(published.map(b=>({id:b.id,name:b.label})));else refresh();}).catch(()=>{loaded=true;refresh();});
+    }).catch(async ()=>{
+      try{
+        const response=await fetch(api+'/pages/navigation.json',{cache:'no-store',credentials:'omit'});
+        if(!response.ok)throw Error('Pages unavailable');
+        const data=await response.json();
+        if(!profiles.length&&Array.isArray(data.brands))applyProfiles(data.brands.map(brand=>({id:brand.id,name:brand.label})));
+      }catch{
+        // A catalog-ready event can still supply the manufacturer links.
+      }finally{
+        loaded=true;
+        refresh();
+      }
+    });
     window.addEventListener('westend:catalog-ready',()=>{if(Array.isArray(window.WESTEND_PUBLISHED_BRANDS))applyProfiles(window.WESTEND_PUBLISHED_BRANDS);});
   }
   window.addEventListener('wep:shopping-shell-ready',start);
