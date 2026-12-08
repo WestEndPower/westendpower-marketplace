@@ -3,7 +3,7 @@
  const api=window.WestEndPromotions,host=document.getElementById('promo-categories'),controls=document.getElementById('promo-controls');
  const clean=v=>String(v??'').trim(),yes=v=>/^(T|TRUE|Y|YES|1)$/i.test(clean(v));
  const esc=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const params=new URLSearchParams(location.search);let view=Object.hasOwn(api.views,params.get('promo'))?params.get('promo'):'current',products=[],programs=[],query='',programError=false,financeError=false;
+ const params=new URLSearchParams(location.search);let view=Object.hasOwn(api.views,params.get('promo'))?params.get('promo'):'current',products=[],programs=[],query='',financeError=false;
  let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const unpack=table=>(table.rows||[]).map(values=>{const row=Object.fromEntries(table.headers.map(h=>[h,'']));if(table.encoding==='dense')table.headers.forEach((h,i)=>row[h]=values[i]);else for(let i=0;i<values.length;i+=2)row[table.headers[values[i]]]=values[i+1];return row;});
  function csv(text){
@@ -17,7 +17,6 @@
  function imageURL(value){if(!clean(value))return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
  function draw(){
   api.renderControls(controls,view,next=>{view=next;query='';document.getElementById('market-search').value='';history.pushState({},'',new URL('promotions.html?'+new URLSearchParams({promo:view}),location.href));draw();});
-  if(programError&&['responders','fleet'].includes(view)){document.getElementById('promo-category-count').textContent='';host.innerHTML='<div class="promo-empty"><h2>Program availability is temporarily unavailable.</h2><p>Please refresh or see store for details.</p></div>';return;}
   const matching=products.filter(row=>api.matches(row,view,programs)&&(!query||[row.BrandID,row.Description,row.Model,row.Category,row.SubCategory,row.SKU].some(v=>clean(v).toLowerCase().includes(query))));
   const categories=unique(matching.map(row=>clean(row.Category))).filter(c=>!/^batteries|chargers$/i.test(c)).sort((a,b)=>a.localeCompare(b));
   document.getElementById('promo-category-count').textContent=categories.length+' equipment '+(categories.length===1?'category':'categories');
@@ -44,7 +43,6 @@
    catch{const brands=Object.keys(window.WESTEND_BRANDS||{});const sources=await Promise.all(brands.map(async brand=>({brand,products:await fetchCSV('brands/'+brand.toLowerCase()+'/data/products.csv'),finance:await fetchCSV('brands/'+brand.toLowerCase()+'/data/finance-programs.csv')})));products=sources.flatMap(s=>s.products);programs=sources.flatMap(s=>s.finance.map(row=>({...row,BrandID:s.brand})));}
    window.WESTEND_PUBLISHED_BRANDS=unique(products.filter(row=>yes(row.Active)).map(row=>clean(row.BrandID))).map(id=>({id}));window.dispatchEvent(new Event('westend:catalog-ready'));draw();
    try{await api.loadFinanceCatalog(products);financeError=false;}catch(error){financeError=true;console.warn(error.message);}draw();
-   try{await api.loadProgramCatalog(products);programError=false;}catch(error){programError=true;console.warn(error.message);}draw();
    // Keep rollover correct even when this page is left open overnight.
    let day=api.today();setInterval(()=>{const next=api.today();if(next!==day){day=next;draw();}},60000);
   }catch(error){host.innerHTML='<div class="promo-empty"><h2>Promotions are temporarily unavailable.</h2><p>Please refresh or contact the store.</p></div>';console.error(error);}

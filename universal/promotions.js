@@ -5,7 +5,7 @@
  const yes=v=>/^(T|TRUE|Y|YES|1)$/i.test(clean(v));
  const number=v=>{const s=clean(v).replace(/[$,% ,]/g,'');return s!==''&&Number.isFinite(Number(s))?Number(s):NaN;};
  const key=v=>clean(v).toUpperCase().replace(/[^A-Z0-9]/g,'');
- const views={current:'Current',expiring:'Expiring Soon',coming:'Coming Soon',zero:'0.00% Offers',responders:'1st Responder',fleet:'Fleet Programs'};
+ const views={current:'Current',expiring:'Expiring Soon',zero:'0% Financing',coming:'Coming Soon'};
  const messages={responders:'Available to Military, Firefighters, Police Officers and EMT.',fleet:'For-profit landscape contractors only.'};
  const dayFormatter=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}),offerCache=new WeakMap();
  function today(now=new Date()){

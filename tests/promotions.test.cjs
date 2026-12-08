@@ -57,7 +57,7 @@ test('0.00% Offers requires protected SKU eligibility rather than public group f
  assert.equal(p.matches({...base,PromotionZeroFinance:'T'},'zero',[],'2026-11-01'),true);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T',FinancingEligible:'F'},'zero',[program],'2026-11-01'),false);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T',Active:'F'},'zero',[program],'2026-11-01'),false);
- assert.deepEqual(Object.values(p.views),['Current','Expiring Soon','Coming Soon','0.00% Offers','1st Responder','Fleet Programs']);
+ assert.deepEqual(Object.values(p.views),['Current','Expiring Soon','0% Financing','Coming Soon']);
 });
 test('finance projection is applied by brand and SKU and rejects legacy unverified responses',async()=>{
  const saved=global.fetch,rows=[{...base},{...base,BrandID:'STIHL',SKU:'4313 011 2121 US'}];
@@ -75,7 +75,7 @@ test('special programs require customer discount and equipment eligibility, with
  assert.equal(p.matches({...base,FleetTier2Discount:'100'},'fleet'),true);
  assert.equal(p.matches({...base,FleetEligible:'F',FleetTier2Discount:'100'},'fleet'),false);
  assert.equal(p.matches({...base,Active:'F',FirstRespondersDiscount:'100'},'responders'),false);
- assert.equal(Object.keys(p.views).length,6);assert.ok(!('nalp' in p.views));
+ assert.deepEqual(Object.keys(p.views),['current','expiring','zero','coming']);
 });
 test('published Toro data carries November rebates and compatible 0% finance without spreadsheet errors',()=>{
  const root=path.resolve(__dirname,'..'),read=name=>parse(fs.readFileSync(path.join(root,'brands/toro/data/'+name+'.csv'),'utf8'));

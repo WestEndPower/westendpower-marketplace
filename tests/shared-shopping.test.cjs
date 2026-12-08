@@ -147,7 +147,9 @@ test('builder controls retain incompatible selected values for clearing, without
  const b=builderCompact();b.state.power='Gas';b.state.modelFilter='BGA300';b.api.render(b.context);
  b.click({compactChoice:'subcategory',value:'Backpack'});assert.match(b.host.innerHTML,/data-value="Gas"/);assert.match(b.host.innerHTML,/data-value="Battery"/);
  b.click({compactChoice:'power',value:''});assert.equal(b.state.power,'');assert.equal(b.state.modelFilter,'BGA300');
- b.click({compactAction:'promos'});assert.equal(b.state.promoOnly,true);assert.equal(b.state.modelFilter,'BGA300');
+ assert.match(b.host.innerHTML,/<a [^>]*href="promotions\.html">Promotions<\/a>/);
+ assert.equal(b.state.promoOnly,false);assert.equal(b.state.modelFilter,'BGA300');
+ b.state.promoOnly=true;
  b.click({compactAction:'models'});assert.equal(b.state.modelFilter,'');assert.equal(b.state.promoOnly,true);
 });
 
@@ -169,10 +171,10 @@ test('mower categories use the same category format while retaining applicable U
  const b=builderCompact();b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
  b.context.componentControls='<span>Batteries &amp; Chargers</span>';
  b.context.rows.splice(0,b.context.rows.length,{Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42'},{Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'});
- b.api.render(b.context);for(const label of ['All Models','Zero-Turns','Walk-Behind','Use','Series','Deck Size','Batteries &amp; Chargers','Promos'])assert.ok(b.host.innerHTML.includes(label),label);
+ b.api.render(b.context);for(const label of ['All Models','Zero-Turns','Walk-Behind','Use','Series','Deck Size','Batteries &amp; Chargers','Promotions'])assert.ok(b.host.innerHTML.includes(label),label);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:subcategory|model)"/);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="power"/);
- assert.ok(b.host.innerHTML.indexOf('Batteries &amp; Chargers')<b.host.innerHTML.indexOf('>Promos<'));
+ assert.ok(b.host.innerHTML.indexOf('Batteries &amp; Chargers')<b.host.innerHTML.indexOf('>Promotions<'));
  b.click({compactChoice:'subcategory',value:'Zero-Turns'});assert.equal(b.state.subcategory,'Zero-Turns');
  b.click({compactGroup:'use'});assert.match(b.host.innerHTML,/Residential/);b.click({compactChoice:'use',value:'Commercial'});assert.equal(b.state.use,'Commercial');
 });
