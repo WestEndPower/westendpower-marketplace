@@ -40,7 +40,13 @@
   if(field||row.length){row.push(field.replace(/\r$/,''));rows.push(row);}const headers=(rows.shift()||[]).map(v=>v.replace(/^\uFEFF/,'').trim());return rows.filter(r=>r.some(clean)).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||''])));
  }
  async function fetchCSV(path){const r=await fetch(path,{cache:'no-cache'});if(!r.ok)throw Error('Unable to load promotion data.');return csv(await r.text());}
- const href=(category,sub='',power='')=>'shop-by-product.html?'+new URLSearchParams({...(view?{promo:view}:{}),category,...(sub?{subcategory:sub}:{}),...(power?{power}:{}),...(query?{q:query}:{})});
+ const publicOffer=row=>api.matches(row,'group',programs);
+ const dealerOffer=row=>dealerSkus.has(dealerKey(row.BrandID,row.SKU));
+ const href=(rows,category,sub='',power='')=>{
+  // Dealer-only groups open the dedicated view to preserve its public MSRP rules.
+  const promo=view||(rows.some(publicOffer)?'group':'dealer');
+  return 'shop-by-product.html?'+new URLSearchParams({promo,category,...(sub?{subcategory:sub}:{}),...(power?{power}:{}),...(query?{q:query}:{})});
+ };
  const unique=values=>[...new Set(values)].filter(Boolean);
  function imageURL(value){if(!clean(value))return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
  function draw(){
@@ -50,18 +56,18 @@
    if(view)url.searchParams.set('promo',view);
    history.pushState({},'',url);draw();
   },{dealerAvailable:dealerReady,allowClear:true});
-  const matching=products.filter(row=>yes(row.Active)&&(!view||(view==='dealer'?dealerSkus.has(dealerKey(row.BrandID,row.SKU)):api.matches(row,view,programs)))&&(!query||[row.BrandID,row.Description,row.Model,row.Category,row.SubCategory,row.SKU].some(v=>clean(v).toLowerCase().includes(query))));
+  const matching=products.filter(row=>yes(row.Active)&&(view==='dealer'?dealerOffer(row):view?api.matches(row,view,programs):publicOffer(row)||dealerOffer(row))&&(!query||[row.BrandID,row.Description,row.Model,row.Category,row.SubCategory,row.SKU].some(v=>clean(v).toLowerCase().includes(query))));
   const categories=unique(matching.map(row=>clean(row.Category))).filter(c=>!/^batteries|chargers$/i.test(c)).sort((a,b)=>a.localeCompare(b));
   document.getElementById('promo-category-count').textContent=categories.length+' equipment '+(categories.length===1?'category':'categories');
   if(financeError&&view==='zero'){document.getElementById('promo-category-count').textContent='Some financing availability could not be verified. Please refresh or see store for details.';}
   host.innerHTML=categories.length?categories.map((category,offset)=>{
    const rows=matching.filter(row=>clean(row.Category)===category),subs=unique(rows.map(row=>clean(row.SubCategory))).sort((a,b)=>a.localeCompare(b)),choices=subs.length?subs:[''];
-   return '<article class="shop-tile shop-carousel" data-slide="0" data-count="'+choices.length+'" data-offset="'+offset+'" aria-label="'+esc(category)+'"><h2 class="shop-tile-heading"><a class="shop-tile-name" href="'+esc(href(category))+'">'+esc(category)+'</a></h2><div class="shop-carousel-window">'+choices.map((sub,index)=>{
+   return '<article class="shop-tile shop-carousel" data-slide="0" data-count="'+choices.length+'" data-offset="'+offset+'" aria-label="'+esc(category)+'"><h2 class="shop-tile-heading"><a class="shop-tile-name" href="'+esc(href(rows,category))+'">'+esc(category)+'</a></h2><div class="shop-carousel-window">'+choices.map((sub,index)=>{
     const items=rows.filter(row=>!sub||clean(row.SubCategory)===sub),image=items.map(row=>imageURL(row.ImageURL)).find(Boolean),order=['Manual','Electric','Battery','Gas','Diesel'];
     const powers=unique(items.map(row=>clean(row.PowerType))).sort((a,b)=>{const rank=v=>{const n=order.findIndex(t=>t.toLowerCase()===v.toLowerCase());return n<0?99:n;};return rank(a)-rank(b)||a.localeCompare(b);});
-    return '<div class="shop-slide"'+(index?' hidden':'')+'><div class="shop-subtile"><a class="shop-subimage" href="'+esc(href(category,sub))+'" aria-label="'+esc('View '+(sub?sub+' ':'')+category)+'">'+(image?'<img src="'+esc(image)+'" alt="" loading="lazy">':'<span>View equipment</span>')+'</a><a class="shop-sublabel" href="'+esc(href(category,sub))+'">'+esc(sub||'View All')+'</a></div><div class="shop-product-powers">'+powers.map(power=>'<a href="'+esc(href(category,sub,power))+'">'+esc(power)+'</a>').join('')+'</div></div>';
+    return '<div class="shop-slide"'+(index?' hidden':'')+'><div class="shop-subtile"><a class="shop-subimage" href="'+esc(href(items,category,sub))+'" aria-label="'+esc('View '+(sub?sub+' ':'')+category)+'">'+(image?'<img src="'+esc(image)+'" alt="" loading="lazy">':'<span>View equipment</span>')+'</a><a class="shop-sublabel" href="'+esc(href(items,category,sub))+'">'+esc(sub||'View All')+'</a></div><div class="shop-product-powers">'+powers.map(power=>'<a href="'+esc(href(items.filter(row=>clean(row.PowerType)===power),category,sub,power))+'">'+esc(power)+'</a>').join('')+'</div></div>';
    }).join('')+'</div><div class="shop-carousel-controls"><button type="button" data-slide-direction="-1" aria-label="'+esc('Previous '+category+' type')+'">‹</button><span class="shop-slide-position">1 / '+choices.length+'</span><button type="button" data-slide-direction="1" aria-label="'+esc('Next '+category+' type')+'">›</button></div></article>';
-  }).join(''):(view?'<div class="promo-empty"><h2>No matching promotions right now.</h2><p>Choose another promotion type or check back soon.</p></div>':'<div class="promo-empty"><h2>No matching equipment categories.</h2></div>');
+  }).join(''): '<div class="promo-empty"><h2>No matching promotions right now.</h2><p>Choose another promotion type or check back soon.</p></div>';
   host.querySelectorAll('img').forEach(img=>img.addEventListener('error',()=>{const message=document.createElement('span');message.textContent='View equipment';img.replaceWith(message);},{once:true}));
  }
  function advance(box,step){const slides=[...box.querySelectorAll('.shop-slide')];if(slides.length<2)return;const index=(Number(box.dataset.slide)+step+slides.length)%slides.length;slides.forEach((slide,i)=>slide.hidden=i!==index);box.dataset.slide=String(index);box.querySelector('.shop-slide-position').textContent=(index+1)+' / '+slides.length;}
