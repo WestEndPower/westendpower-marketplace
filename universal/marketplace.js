@@ -3153,6 +3153,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       DATA.settings=settingsRows[0]||{};
       DATA.locations=locations;
       await inventoryReady;
+      window.WestEndPromotions.indexBatteryKits?.(products,DATA.componentSources);
       DATA.equipmentFamilies=enrichFactoryPackageSavings(enrichRecommendedPackages(groupFamilies(products)));
       const componentRows=kind=>{const seen=new Set();return [...Object.entries(DATA.componentSources||{}).flatMap(([brand,source])=>(source[kind]||[]).map(row=>({...row,BrandID:brand}))),...(kind==='batteries'?batteries:chargers)].filter(row=>{const id=clean(row.BrandID||'STIHL')+'|'+skuKey(row.SKU);if(seen.has(id))return false;seen.add(id);return true;});};
       DATA.batteryFamilies=groupComponents(componentRows('batteries'),'battery');

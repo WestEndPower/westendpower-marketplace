@@ -8,6 +8,7 @@
  const views={sale:'Sale / Discount',zero:'0% Financing',coming:'Coming Soon',dealer:'Dealer Specials'};
  const messages={responders:'Available to Military, Firefighters, Police Officers and EMT.',fleet:'For-profit landscape contractors only.'};
  const dayFormatter=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}),offerCache=new WeakMap();
+ const batteryKits=new WeakMap();
  function today(now=new Date()){
   const parts=dayFormatter.formatToParts(now);
   const get=t=>parts.find(p=>p.type===t).value;
@@ -51,8 +52,13 @@
   const cached=offerCache.get(row);if(cached&&cached.programs===programs&&cached.day===day)return cached.offers;
   const result=[],msrp=number(row.MSRP),sale=number(row.SalePrice),rebate=number(row.RebateToCustomer);
   const add=(type,start,end,extra)=>{const status=period(start,end,day);if(status==='current'||status==='coming')result.push({type,status,start:date(start)||'',end:date(end)||'',...extra});};
-  // Undated MAP fallback is normal pricing, not a timed sale promotion.
-  if(sale>0&&msrp>sale&&(date(row.SaleStartDate)||date(row.SaleEndDate)))add('sale',row.SaleStartDate,row.SaleEndDate,{amount:sale});
+  const start=date(row.SaleStartDate),end=date(row.SaleEndDate);
+  // Some timed offers are published at the item's listed MSRP, including promotional kits.
+  // Require a complete offer window at MSRP to keep ordinary MAP fallback pricing out.
+  const atListPrice=sale===msrp;
+  if(sale>0&&(sale<msrp||atListPrice&&start&&end)){
+   add('sale',row.SaleStartDate,row.SaleEndDate,{amount:sale,atListPrice});
+  }
   if(rebate>0&&rebate<msrp&&clean(row.RebateEligible).toUpperCase()!=='F')add('rebate',row.RebateStartDate,row.RebateEndDate,{amount:rebate});
   for(const p of programs)if(financeMatches(row,p))add('finance',p.StartDate,p.EndDate,{months:number(p.TermMonths),program:p});
   offerCache.set(row,{programs,day,offers:result});return result;
@@ -61,13 +67,52 @@
   if(view==='zero')return offers(row,programs,day).filter(o=>o.type==='finance'&&o.status==='current');
   return offers(row,programs,day).filter(o=>o.type!=='finance'&&(view==='coming'?o.status==='coming':o.status==='current'&&(view!=='expiring'||Boolean(o.end&&o.end.slice(0,7)===day.slice(0,7)))));
  }
+ function indexBatteryKits(products,componentSources){
+  const kit=root.WEPKitComponents;
+  if(!kit)return;
+  const byBrand=new Map();
+  for(const row of products){
+   const brand=key(row.BrandID||row.BrandName);
+   if(!byBrand.has(brand))byBrand.set(brand,[]);
+   byBrand.get(brand).push(row);
+  }
+  for(const [brand,items] of byBrand){
+   const source=componentSources?.[brand];
+   if(!source?.packages?.length)continue;
+   const parentSkus=new Set(source.packages.map(row=>kit.key(row.ParentSKU)));
+   for(const row of items){
+    if(!yes(row.Active)||!/battery/i.test(clean(row.PowerType))||!parentSkus.has(kit.key(row.SKU)))continue;
+    try{
+     const definition=kit.definition(row,items,source.packages,source);
+     if(definition?.parts.some(part=>part.type==='battery'))batteryKits.set(row,definition);
+    }catch{
+     // Incomplete or ambiguous kits cannot support a separate-price comparison.
+    }
+   }
+  }
+ }
+ function publicPrice(row,day){
+  const msrp=number(row.MSRP),sale=number(row.SalePrice),rebate=number(row.RebateToCustomer);
+  if(sale>0&&sale<msrp&&period(row.SaleStartDate,row.SaleEndDate,day)==='current')return sale;
+  if(rebate>0&&rebate<msrp&&clean(row.RebateEligible).toUpperCase()!=='F'&&period(row.RebateStartDate,row.RebateEndDate,day)==='current')return msrp-rebate;
+  return msrp;
+ }
+ function hasKitSavings(row,day){
+  const kit=batteryKits.get(row);
+  if(!kit)return false;
+  const packagePrice=publicPrice(row,day);
+  const separate=[{row:kit.tool,qty:1},...kit.parts].map(part=>({price:publicPrice(part.row,day),qty:part.qty}));
+  return packagePrice>0&&separate.every(part=>part.price>0)&&
+   Math.round(packagePrice*100)<separate.reduce((sum,part)=>sum+Math.round(part.price*100)*part.qty,0);
+ }
  function matches(row,view='current',programs=[],day=today()){
   if(!row||!yes(row.Active))return false;
   if(view==='group')return matches(row,'sale',programs,day)||matches(row,'zero',programs,day);
   if(view==='zero')return yes(row.FinancingEligible)&&yes(row.PromotionZeroFinance);
   if(view==='responders')return yes(row.PromotionFirstResponders)||number(row.FirstRespondersDiscount)>0;
   if(view==='fleet')return yes(row.PromotionFleet)||(yes(row.FleetEligible)&&[1,2,3].some(t=>number(row['FleetTier'+t+'Discount'])>0));
-  return selectedOffers(row,view,programs,day).length>0;
+  return selectedOffers(row,view,programs,day).length>0||
+   ((view==='sale'||view==='current')&&hasKitSavings(row,day));
  }
  function confirmEligibility(view){
   if(!messages[view])return Promise.resolve(true);
@@ -100,7 +145,7 @@
   const money=v=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:2}).format(v);
   const format=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'});
   const selected=selectedOffers(row,view,programs,day),finance=selected.filter(o=>o.type==='finance').sort((a,b)=>b.months-a.months)[0];
-  return [...new Set(selected.filter(o=>o.type!=='finance'||o===finance).map(o=>(o.type==='sale'?'Sale price '+money(o.amount):o.type==='rebate'?money(o.amount)+' customer rebate':'0% financing up to '+o.months+' months')+(o.status==='coming'?' · Starts '+format(o.start):'')+(o.end?' · Ends '+format(o.end):'')))];
+  return [...new Set(selected.filter(o=>o.type!=='finance'||o===finance).map(o=>(o.type==='sale'?(o.atListPrice?'Promotion price ':'Sale price ')+money(o.amount):o.type==='rebate'?money(o.amount)+' customer rebate':'0% financing up to '+o.months+' months')+(o.status==='coming'?' · Starts '+format(o.start):'')+(o.end?' · Ends '+format(o.end):'')))];
  }
  async function loadFinanceCatalog(products){
   const brands=[...new Set(products.filter(row=>yes(row.Active)&&yes(row.FinancingEligible)).map(row=>clean(row.BrandID||row.BrandName).toUpperCase()))];
@@ -123,7 +168,7 @@
   const bySKU=new Map(data.items.map(item=>[key(item.sku),item]));
   for(const row of products)if(key(row.BrandID||row.BrandName)==='TORO'){const flags=bySKU.get(key(row.SKU));row.PromotionFirstResponders=flags?.responders?'T':'F';row.PromotionFleet=flags?.fleet?'T':'F';}
  }
- const api={views,messages,today,date,period,offers,selectedOffers,matches,financeMatches,confirmEligibility,renderControls,offerLabels,loadProgramCatalog,loadFinanceCatalog};
+ const api={views,messages,today,date,period,offers,selectedOffers,matches,financeMatches,confirmEligibility,renderControls,offerLabels,indexBatteryKits,loadProgramCatalog,loadFinanceCatalog};
  if(typeof module==='object'&&module.exports)module.exports=api;
  else root.WestEndPromotions=api;
 })(typeof window==='undefined'?globalThis:window);
