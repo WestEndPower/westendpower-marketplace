@@ -5,7 +5,7 @@
  const yes=v=>/^(T|TRUE|Y|YES|1)$/i.test(clean(v));
  const number=v=>{const s=clean(v).replace(/[$,% ,]/g,'');return s!==''&&Number.isFinite(Number(s))?Number(s):NaN;};
  const key=v=>clean(v).toUpperCase().replace(/[^A-Z0-9]/g,'');
- const views={current:'Current',sale:'Sale',zero:'0% Financing',coming:'Coming Soon',dealer:'Dealer Specials'};
+ const views={sale:'Sale / Discount',zero:'0% Financing',coming:'Coming Soon',dealer:'Dealer Specials'};
  const messages={responders:'Available to Military, Firefighters, Police Officers and EMT.',fleet:'For-profit landscape contractors only.'};
  const dayFormatter=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}),offerCache=new WeakMap();
  function today(now=new Date()){
@@ -59,7 +59,6 @@
  }
  function selectedOffers(row,view,programs=[],day=today()){
   if(view==='zero')return offers(row,programs,day).filter(o=>o.type==='finance'&&o.status==='current');
-  if(view==='sale')return offers(row,programs,day).filter(o=>o.type==='sale'&&o.status==='current');
   return offers(row,programs,day).filter(o=>o.type!=='finance'&&(view==='coming'?o.status==='coming':o.status==='current'&&(view!=='expiring'||Boolean(o.end&&o.end.slice(0,7)===day.slice(0,7)))));
  }
  function matches(row,view='current',programs=[],day=today()){
@@ -82,7 +81,7 @@
    dialog.addEventListener('close',()=>{dialog.remove();resolve(accepted);},{once:true});dialog.showModal();
   });
  }
- function renderControls(host,view,onChange,{dealerAvailable=false,showAllPromotions=false}={}){
+ function renderControls(host,view,onChange,{dealerAvailable=false,showAllPromotions=false,allowClear=false}={}){
   host.replaceChildren();host.className='wep-promo-controls';
   const buttons=document.createElement('div');buttons.className='wep-promo-buttons';buttons.setAttribute('role','group');buttons.setAttribute('aria-label','Promotion type');
   if(showAllPromotions){
@@ -91,7 +90,10 @@
   for(const [value,label] of Object.entries(views)){
    if(value==='dealer'&&!dealerAvailable&&view!=='dealer')continue;
    const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.promotionView=value;button.setAttribute('aria-pressed',String(value===view));
-   button.onclick=async()=>{if(value!==view&&await confirmEligibility(value))onChange(value);};buttons.append(button);
+   button.onclick=async()=>{
+    if(value===view){if(allowClear)onChange('');return;}
+    if(await confirmEligibility(value))onChange(value);
+   };buttons.append(button);
   }
   host.append(buttons);
  }

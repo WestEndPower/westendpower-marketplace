@@ -3,7 +3,11 @@
  const api=window.WestEndPromotions,host=document.getElementById('promo-categories'),controls=document.getElementById('promo-controls');
  const clean=v=>String(v??'').trim(),yes=v=>/^(T|TRUE|Y|YES|1)$/i.test(clean(v));
  const esc=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const params=new URLSearchParams(location.search);let view=Object.hasOwn(api.views,params.get('promo'))?params.get('promo'):'current',products=[],programs=[],query='',financeError=false;
+ function readView(){
+  const value=new URLSearchParams(location.search).get('promo');
+  return Object.hasOwn(api.views,value)?value:'';
+ }
+ let view=readView(),products=[],programs=[],query='',financeError=false;
  let dealerReady=false;
  const dealerSkus=new Set();
  const canonicalSku=value=>clean(value).toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -36,12 +40,17 @@
   if(field||row.length){row.push(field.replace(/\r$/,''));rows.push(row);}const headers=(rows.shift()||[]).map(v=>v.replace(/^\uFEFF/,'').trim());return rows.filter(r=>r.some(clean)).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||''])));
  }
  async function fetchCSV(path){const r=await fetch(path,{cache:'no-cache'});if(!r.ok)throw Error('Unable to load promotion data.');return csv(await r.text());}
- const href=(category,sub='',power='')=>'shop-by-product.html?'+new URLSearchParams({promo:view,category,...(sub?{subcategory:sub}:{}),...(power?{power}:{}),...(query?{q:query}:{})});
+ const href=(category,sub='',power='')=>'shop-by-product.html?'+new URLSearchParams({...(view?{promo:view}:{}),category,...(sub?{subcategory:sub}:{}),...(power?{power}:{}),...(query?{q:query}:{})});
  const unique=values=>[...new Set(values)].filter(Boolean);
  function imageURL(value){if(!clean(value))return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
  function draw(){
-  api.renderControls(controls,view,next=>{view=next;query='';document.getElementById('market-search').value='';history.pushState({},'',new URL('promotions.html?'+new URLSearchParams({promo:view}),location.href));draw();},{dealerAvailable:dealerReady});
-  const matching=products.filter(row=>(view==='dealer'?yes(row.Active)&&dealerSkus.has(dealerKey(row.BrandID,row.SKU)):api.matches(row,view,programs))&&(!query||[row.BrandID,row.Description,row.Model,row.Category,row.SubCategory,row.SKU].some(v=>clean(v).toLowerCase().includes(query))));
+  api.renderControls(controls,view,next=>{
+   view=next;query='';document.getElementById('market-search').value='';
+   const url=new URL('promotions.html',location.href);
+   if(view)url.searchParams.set('promo',view);
+   history.pushState({},'',url);draw();
+  },{dealerAvailable:dealerReady,allowClear:true});
+  const matching=products.filter(row=>yes(row.Active)&&(!view||(view==='dealer'?dealerSkus.has(dealerKey(row.BrandID,row.SKU)):api.matches(row,view,programs)))&&(!query||[row.BrandID,row.Description,row.Model,row.Category,row.SubCategory,row.SKU].some(v=>clean(v).toLowerCase().includes(query))));
   const categories=unique(matching.map(row=>clean(row.Category))).filter(c=>!/^batteries|chargers$/i.test(c)).sort((a,b)=>a.localeCompare(b));
   document.getElementById('promo-category-count').textContent=categories.length+' equipment '+(categories.length===1?'category':'categories');
   if(financeError&&view==='zero'){document.getElementById('promo-category-count').textContent='Some financing availability could not be verified. Please refresh or see store for details.';}
@@ -52,7 +61,7 @@
     const powers=unique(items.map(row=>clean(row.PowerType))).sort((a,b)=>{const rank=v=>{const n=order.findIndex(t=>t.toLowerCase()===v.toLowerCase());return n<0?99:n;};return rank(a)-rank(b)||a.localeCompare(b);});
     return '<div class="shop-slide"'+(index?' hidden':'')+'><div class="shop-subtile"><a class="shop-subimage" href="'+esc(href(category,sub))+'" aria-label="'+esc('View '+(sub?sub+' ':'')+category)+'">'+(image?'<img src="'+esc(image)+'" alt="" loading="lazy">':'<span>View equipment</span>')+'</a><a class="shop-sublabel" href="'+esc(href(category,sub))+'">'+esc(sub||'View All')+'</a></div><div class="shop-product-powers">'+powers.map(power=>'<a href="'+esc(href(category,sub,power))+'">'+esc(power)+'</a>').join('')+'</div></div>';
    }).join('')+'</div><div class="shop-carousel-controls"><button type="button" data-slide-direction="-1" aria-label="'+esc('Previous '+category+' type')+'">‹</button><span class="shop-slide-position">1 / '+choices.length+'</span><button type="button" data-slide-direction="1" aria-label="'+esc('Next '+category+' type')+'">›</button></div></article>';
-  }).join(''):'<div class="promo-empty"><h2>No matching promotions right now.</h2><p>Choose another promotion type or check back soon.</p></div>';
+  }).join(''):(view?'<div class="promo-empty"><h2>No matching promotions right now.</h2><p>Choose another promotion type or check back soon.</p></div>':'<div class="promo-empty"><h2>No matching equipment categories.</h2></div>');
   host.querySelectorAll('img').forEach(img=>img.addEventListener('error',()=>{const message=document.createElement('span');message.textContent='View equipment';img.replaceWith(message);},{once:true}));
  }
  function advance(box,step){const slides=[...box.querySelectorAll('.shop-slide')];if(slides.length<2)return;const index=(Number(box.dataset.slide)+step+slides.length)%slides.length;slides.forEach((slide,i)=>slide.hidden=i!==index);box.dataset.slide=String(index);box.querySelector('.shop-slide-position').textContent=(index+1)+' / '+slides.length;}
@@ -60,7 +69,7 @@
  const pause=document.getElementById('shop-carousel-pause');function updatePause(){pause.textContent=paused?'Resume rotation':'Pause rotation';pause.setAttribute('aria-pressed',String(paused));}updatePause();pause.onclick=()=>{paused=!paused;updatePause();};
  let tick=0;setInterval(()=>{if(paused||document.hidden)return;tick++;host.querySelectorAll('.shop-carousel').forEach(box=>{if(!box.matches(':hover')&&!box.contains(document.activeElement)&&Date.now()>=Number(box.dataset.manualUntil||0)&&(tick+Number(box.dataset.offset))%5===0)advance(box,1);});},1000);
  document.getElementById('market-search').addEventListener('input',e=>{query=e.target.value.trim().toLowerCase();draw();});document.getElementById('market-clear').onclick=()=>{query='';document.getElementById('market-search').value='';draw();};
- window.addEventListener('popstate',()=>{const value=new URLSearchParams(location.search).get('promo');view=Object.hasOwn(api.views,value)?value:'current';draw();});
+ window.addEventListener('popstate',()=>{view=readView();draw();});
  async function init(){
   try{
    try{const response=await fetch('data/marketplace-catalog.json',{cache:'no-cache'});if(!response.ok)throw Error('Catalog unavailable');const bundle=await response.json();if(bundle.schema!==1||!bundle.financeSources?.length)throw Error('Catalog requires finance sources');products=bundle.productSources.flatMap(unpack);programs=bundle.financeSources.flatMap(source=>unpack(source).map(row=>({...row,BrandID:source.brand})));}

@@ -60,7 +60,7 @@ test('0.00% Offers requires protected SKU eligibility rather than public group f
  assert.equal(p.matches({...base,PromotionZeroFinance:'T'},'zero',[],'2026-11-01'),true);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T',FinancingEligible:'F'},'zero',[program],'2026-11-01'),false);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T',Active:'F'},'zero',[program],'2026-11-01'),false);
- assert.deepEqual(Object.values(p.views),['Current','Sale','0% Financing','Coming Soon','Dealer Specials']);
+ assert.deepEqual(Object.values(p.views),['Sale / Discount','0% Financing','Coming Soon','Dealer Specials']);
 });
 test('finance projection is applied by brand and SKU and rejects legacy unverified responses',async()=>{
  const saved=global.fetch,rows=[{...base},{...base,BrandID:'STIHL',SKU:'4313 011 2121 US'}];
@@ -78,7 +78,7 @@ test('special programs require customer discount and equipment eligibility, with
  assert.equal(p.matches({...base,FleetTier2Discount:'100'},'fleet'),true);
  assert.equal(p.matches({...base,FleetEligible:'F',FleetTier2Discount:'100'},'fleet'),false);
  assert.equal(p.matches({...base,Active:'F',FirstRespondersDiscount:'100'},'responders'),false);
- assert.deepEqual(Object.keys(p.views),['current','sale','zero','coming','dealer']);
+ assert.deepEqual(Object.keys(p.views),['sale','zero','coming','dealer']);
 });
 test('published Toro data carries November rebates and compatible 0% finance without spreadsheet errors',()=>{
  const root=path.resolve(__dirname,'..'),read=name=>parse(fs.readFileSync(path.join(root,'brands/toro/data/'+name+'.csv'),'utf8'));
@@ -99,10 +99,12 @@ test('initial zero URL loads finance flags before URL state is applied on every 
  }
 });
 
-test('Sale includes published active sale prices and excludes rebate-only or upcoming offers',()=>{
+test('Sale / Discount includes active public sale prices and customer rebates across brands',()=>{
  const sale={...base,MSRP:'1500',SalePrice:'1200',SaleStartDate:'2026-12-01',SaleEndDate:'2026-12-31'};
  const day='2026-12-08';
  assert.equal(p.matches(sale,'sale',[],day),true);
  assert.equal(p.matches({...sale,SaleStartDate:'2026-12-10'},'sale',[],day),false);
- assert.equal(p.matches({...sale,SalePrice:'0',RebateToCustomer:'100',RebateStartDate:'2026-12-01'},'sale',[],day),false);
+ assert.equal(p.matches({...sale,BrandID:'STIHL',SalePrice:'0',RebateToCustomer:'100',RebateStartDate:'2026-12-01'},'sale',[],day),true);
+ assert.equal(p.matches({...sale,BrandID:'HONDA',SaleStartDate:'',SaleEndDate:''},'sale',[],day),false);
+ assert.equal(p.matches({...sale,SalePrice:'0',MinimumDealerProfit:'100'},'sale',[],day),false);
 });

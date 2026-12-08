@@ -33,7 +33,7 @@
     availability: new Set(),
     buyOnline: false,
     promoOnly: false,
-    promoView: 'current',
+    promoView: 'sale',
     search: '',
     specFilters: new Map(),
     seriesModelOpen: false,
@@ -2531,8 +2531,10 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     state.seriesOrEngine=clean(params.get('filter'));
     state.seriesFilter=clean(params.get('series'));
     state.modelFilter=clean(params.get('model'));
-    state.promoOnly=params.has('promo') && (params.get('promo')==='1'||Object.hasOwn(window.WestEndPromotions.views,params.get('promo')));
-    state.promoView=Object.hasOwn(window.WestEndPromotions.views,params.get('promo'))?params.get('promo'):'current';
+    const promo=params.get('promo');
+    const knownPromotion=Object.hasOwn(window.WestEndPromotions.views,promo);
+    state.promoOnly=knownPromotion||promo==='1'||promo==='current';
+    state.promoView=knownPromotion?promo:'sale';
     state.buyOnline=params.get('online')==='1';
     state.search=clean(params.get('q'));
 
@@ -2580,7 +2582,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     state.category='';state.subcategory='';state.use='';state.deck='';state.power='';
     state.seriesOrEngine='';state.width='';
     state.brand.clear();state.availability.clear();
-    state.buyOnline=false;state.promoOnly=false;state.promoView='current';state.search='';
+    state.buyOnline=false;state.promoOnly=false;state.promoView='sale';state.search='';
     state.specFilters.clear();state.hpRanges.clear();
     state.seriesModelOpen=false;state.seriesModelView='';
     state.seriesFilter='';state.modelFilter='';
