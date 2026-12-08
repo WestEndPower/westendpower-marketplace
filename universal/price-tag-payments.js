@@ -43,7 +43,7 @@
    isAmount(quote.total) && Array.isArray(quote.issues) && !quote.issues.length &&
    !quote.excludedFactoryFreight?.length && quote.lines?.length === 1 &&
    skuKey(line?.sku) === skuKey(item.sku) && clean(line?.brandId).toUpperCase() === item.brandId &&
-   Number(line?.quantity) === 1 && isAmount(line?.unitPrice) &&
+   Number(line?.quantity) === 1 && isAmount(line?.unitPrice) && !(Number(line?.discount) > 0) &&
    // Public quote lines redact inventory IDs but confirm the requested pricing source.
    (!clean(line?.inventoryId) || clean(line.inventoryId) === item.inventoryId) &&
    line?.pricingSource === (item.inventoryId ? 'stock' : 'orderable') &&
@@ -60,6 +60,7 @@
   const sku = clean(product.SKU), brandId = clean(product.BrandID || params.get('brand')).toUpperCase();
   const {stock, orderable} = selection;
   const inventoryId = clean(stock?.selectionId);
+  if (stock) return {inventoryId, unitRef: clean(stock.unitRef), store: clean(stock.store), dealerSpecial: stock.dealerSpecial !== false};
   const item = {brandId, sku, inventoryId, quantity: 1, type: 'tool', setupSelected: clean(product.AssemblyOption).toUpperCase() === 'F'};
   const body = (paymentMethod, financeProgramIds = {}) => ({items: [item], paymentMethod, fulfillment: pickup, zip: '', financeProgramIds});
   const cashCredit = async () => {

@@ -3,14 +3,16 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const p=require('../universal/promotions.js'),{parse,isPrivate}=require('../scripts/marketplace-sync.cjs');
 const base={SKU:'72530',Active:'T',BrandID:'TORO',MSRP:'18000',SalePrice:'16999',FinancingEligible:'T',FleetEligible:'T'};
 const program={Active:'T',Public:'T',Display:'T',BrandID:'TORO',APR:'0',TermMonths:'60',StartDate:'2026-11-01',EndDate:'2027-01-31',Group_ALL_TORO:'T'};
-test('switching promotion type leaves stale category, manufacturer and search filters on every shopping route',()=>{
+test('changing an offer pill filters the current equipment selection in place on each route',async()=>{
  const vm=require('node:vm');
  for(const file of ['universal/marketplace.js','shop-by-product.html','shop-by-brand.html']){
   const source=fs.readFileSync(path.resolve(__dirname,'..',file),'utf8'),start=source.indexOf('  function renderPromotionControls(){'),end=source.indexOf('  function marketplaceRowMatches(',start);
   let change;const location={href:'https://westendpower.github.io/westendpower-marketplace/marketplace.html?category=Blowers&brand=STIHL&q=BGA&promo=current'};
-  const host={append(){}};
-  vm.runInNewContext(source.slice(start,end)+';renderPromotionControls();',{location,URL,URLSearchParams,state:{promoOnly:true,promoView:'current'},DATA:{},$:()=>host,document:{createElement:()=>({})},window:{WestEndPromotions:{renderControls:(_host,_view,onChange)=>{change=onChange;}}}});
-  change('coming');assert.equal(location.href,'https://westendpower.github.io/westendpower-marketplace/promotions.html?promo=coming',file);
+  const host={append(){}},state={promoOnly:true,promoView:'current',category:'Blowers'},renders=[];
+  vm.runInNewContext(source.slice(start,end)+';renderPromotionControls();',{location,URL,URLSearchParams,state,DATA:{inventoryByBrand:new Map()},$:()=>host,document:{createElement:()=>({})},renderTopFilters:()=>renders.push('top'),renderSidebar:()=>renders.push('sidebar'),filterFamilies:()=>renders.push('products'),window:{WestEndPromotions:{renderControls:(_host,_view,onChange)=>{change=onChange;}}}});
+  await change('coming');
+  assert.equal(state.promoView,'coming',file);assert.equal(state.category,'Blowers',file);
+  assert.deepEqual(renders,['top','sidebar','products'],file);
  }
 });
 test('rebates roll from coming to current at Eastern midnight and expire after their inclusive end date',()=>{
@@ -57,7 +59,7 @@ test('0.00% Offers requires protected SKU eligibility rather than public group f
  assert.equal(p.matches({...base,PromotionZeroFinance:'T'},'zero',[],'2026-11-01'),true);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T',FinancingEligible:'F'},'zero',[program],'2026-11-01'),false);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T',Active:'F'},'zero',[program],'2026-11-01'),false);
- assert.deepEqual(Object.values(p.views),['Current','Expiring Soon','0% Financing','Coming Soon']);
+ assert.deepEqual(Object.values(p.views),['Current','Expiring Soon','0% Financing','Coming Soon','Dealer Specials']);
 });
 test('finance projection is applied by brand and SKU and rejects legacy unverified responses',async()=>{
  const saved=global.fetch,rows=[{...base},{...base,BrandID:'STIHL',SKU:'4313 011 2121 US'}];
@@ -75,7 +77,7 @@ test('special programs require customer discount and equipment eligibility, with
  assert.equal(p.matches({...base,FleetTier2Discount:'100'},'fleet'),true);
  assert.equal(p.matches({...base,FleetEligible:'F',FleetTier2Discount:'100'},'fleet'),false);
  assert.equal(p.matches({...base,Active:'F',FirstRespondersDiscount:'100'},'responders'),false);
- assert.deepEqual(Object.keys(p.views),['current','expiring','zero','coming']);
+ assert.deepEqual(Object.keys(p.views),['current','expiring','zero','coming','dealer']);
 });
 test('published Toro data carries November rebates and compatible 0% finance without spreadsheet errors',()=>{
  const root=path.resolve(__dirname,'..'),read=name=>parse(fs.readFileSync(path.join(root,'brands/toro/data/'+name+'.csv'),'utf8'));

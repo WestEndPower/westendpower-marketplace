@@ -55,7 +55,7 @@ test('uses one-unit pickup quotes, omits incomplete totals, ranks APR before ter
  assert.equal(calls.find(c => c.requests).requests[0].fulfillment, 'NEW_MILFORD');
 });
 
-test('quotes the exact chosen unit or reports stale stock without quoting another unit', async () => {
+test('retains the exact stock unit without requesting dealer-discounted amounts', async () => {
  const {load, calls} = preview([{selectionId: 'unit-A', unitRef: 'A'}, {selectionId: 'unit-B', unitRef: 'B'}]);
  const signal = new AbortController().signal;
  await assert.rejects(load(product, new URLSearchParams('unit=C'), signal), /no longer available/);
@@ -63,8 +63,9 @@ test('quotes the exact chosen unit or reports stale stock without quoting anothe
  const result = await load(product, new URLSearchParams('unit=B'), signal);
  assert.equal(result.inventoryId, 'unit-B');
  assert.equal(result.unitRef, 'B');
- assert.equal(result.cash.lines[0].unitPrice, 2900);
- assert.equal(calls.find(c => c.requests).requests[0].items[0].inventoryId, 'unit-B');
+ assert.equal(result.cash, undefined);
+ assert.equal(result.finance, undefined);
+ assert.equal(calls.length, 0);
 });
 
 test('unselected card tags offer each stock unit and bypass the picker for explicit orders or zero stock', async () => {
@@ -81,10 +82,10 @@ test('unselected card tags offer each stock unit and bypass the picker for expli
  assert.equal(noStock.inventoryId, '');
 });
 
-test('an exact stock tag rejects quotes for a different source or echoed inventory ID', async () => {
- for (const fields of [{pricingSource: 'orderable'}, {inventoryId: 'unit-B'}]) {
-  const {load} = preview([{selectionId: 'unit-A', unitRef: 'A'}], line => ({...line, ...fields}));
-  const result = await load(product, new URLSearchParams('unit=A'), new AbortController().signal);
+test('rejects public payment amounts with a dealer discount or a mismatched pricing source', async () => {
+ for (const fields of [{discount: 20}, {pricingSource: 'stock'}]) {
+  const {load} = preview([], line => ({...line, ...fields}));
+  const result = await load(product, new URLSearchParams('stockChoice=orderable'), new AbortController().signal);
   assert.equal(result.cash, null);
   assert.equal(result.finance, null);
  }
