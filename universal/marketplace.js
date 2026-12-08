@@ -1212,9 +1212,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       renderTopFilters();
       renderSidebar();
       filterFamilies();
-    },{dealerAvailable:[...DATA.inventoryByBrand.values()].some(inventory=>inventory.dealerSpecialsReady===true)});
-    const back=document.createElement('a');back.href='promotions.html?promo='+state.promoView;back.textContent='← Promotion categories';back.className='wep-promo-note';host.append(back);
-    if(DATA.promotionProgramsError&&state.promoView==='zero'){const note=document.createElement('p');note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
+    },{showAllPromotions:true,dealerAvailable:[...DATA.inventoryByBrand.values()].some(inventory=>inventory.dealerSpecialsReady===true)});
+    if(DATA.promotionProgramsError&&state.promoView==='zero'){const note=document.createElement('p');note.className='wep-promo-note';note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
   }
 
   function marketplaceRowMatches(
@@ -2260,11 +2259,10 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const url=new URL(paymentSelectionUrl(f));url.pathname=url.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');return url.href;
   }
   function catalogSpecs(f){const v=selectedPriceVariant(f);return Object.entries(v.specs||f.specs||{}).filter(([,value])=>clean(value)).slice(0,4);}
-  function dealerSpecialCard(f){
-    const links=[];
-    const variants=relevantVariants(f);
-    const inventory=inventorySkuSet(f.brand);
-    for(const variant of variants){
+  const dealerOfferKeys=new Map();
+  function dealerOffers(f){
+    const offers=[],inventory=inventorySkuSet(f.brand);
+    for(const variant of relevantVariants(f)){
       const data=inventory.get(skuKey(variant.sku));
       const units=(data?.selections||[]).filter(unit=>unit.dealerSpecial===true);
       const choices=units.length?units:data?.dealerSpecial===true?[null]:[];
@@ -2273,26 +2271,22 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         if(unit?.unitRef)params.set('unit',unit.unitRef);
         else if(unit?.selectionId)params.set('inventoryId',unit.selectionId);
         else params.set('stockChoice','orderable');
-        const details=clean(variant.description)||clean(variant.model)||clean(variant.sku);
-        const locationLabel=clean(unit?.store);
-        const price=variant.msrp>0?money(variant.msrp):'Contact Us';
-        const tagParams=new URLSearchParams(params);tagParams.set('dealerSpecial','1');
-        links.push('<section class="market-price-row"><strong>'+esc(details)+'</strong><p>SKU '+esc(variant.sku)+(locationLabel?' · '+esc(locationLabel):'')+'</p>'+
-          '<div class="wep-card-msrp"><span>MSRP</span><strong>'+esc(price)+'</strong></div>'+
-          '<div class="market-card-price-links"><a class="market-payment-options" href="price-tag.html?'+esc(tagParams.toString())+'">Price Tag</a>'+
-          '<a class="market-payment-options" href="product-options.html?'+esc(params.toString())+'">See price in Build &amp; Buy</a></div></section>');
+        const url=new URL('product-options.html',document.baseURI||location.href);
+        url.search=params.toString();
+        offers.push({key:skuKey(variant.sku)+'|'+clean(unit?.selectionId),variant,unit,url:url.href});
       }
     }
-    const first=variants[0],image=clean(first?.marketplaceRow?.ImageURL)||f.image;
-    const heading=clean(first?.description)||clean(f.model);
-    return '<article class="market-card wep-blended-card" data-key="'+esc(f.key)+'"><header class="market-card-head"><h3><strong>'+esc(heading)+'</strong></h3></header>'+
-      (image?'<div class="market-image-wrap"><span class="market-image"><img src="'+esc(image)+'" alt="'+esc(heading)+'" loading="lazy"></span></div>':'')+
-      links.join('')+'</article>';
+    return offers;
   }
 
   function card(f){
-    if(state.promoOnly&&state.promoView==='dealer')return dealerSpecialCard(f);
-    if(window.WestEndMarketplaceCard)return window.WestEndMarketplaceCard.render(f,{imagePriority:DATA.filtered[0]?.key===f.key?'high':'auto',selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,promoInfo,money,state,DATA,currentPrice,inventoryMarkup,inventoryStatus:familyInventoryStatus,selectPackageVariant,refreshSelectedCard,selectedPriceQuantity,updateCartFloat,track,compactBaseVariant});
+    const dealer=state.promoOnly&&state.promoView==='dealer';
+    const offers=dealer?dealerOffers(f):[];
+    const offerIndex=Math.max(0,offers.findIndex(offer=>offer.key===dealerOfferKeys.get(f.key)));
+    const dealerOffer=offers[offerIndex];
+    if(dealer&&!dealerOffer)return '';
+    if(dealer&&!window.WestEndMarketplaceCard)return '<article class="market-card"><p>Refresh to load this Dealer Special.</p></article>';
+    if(window.WestEndMarketplaceCard)return window.WestEndMarketplaceCard.render(f,{dealerOffer,dealerOffers:offers,dealerOfferIndex:offerIndex,imagePriority:DATA.filtered[0]?.key===f.key?'high':'auto',selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,promoInfo,money,state,DATA,currentPrice,inventoryMarkup,inventoryStatus:familyInventoryStatus,selectPackageVariant,refreshSelectedCard,selectedPriceQuantity,updateCartFloat,track,compactBaseVariant});
     const first=selectedPriceVariant(f),specs=catalogSpecs(f),url=catalogBuildUrl(f),heading=clean(first.description)||clean(f.model)||clean(first.sku);
     const productUrl='product.html?'+new URLSearchParams({brand:f.brand,sku:first.sku||''}),promo=isCompactTractor(f)?null:promoInfo(first);
     const msrp=Number(first.msrp||first.price||0),price=promo?.type==='sale'?promo.price:msrp;
@@ -2436,6 +2430,12 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(!fams.length) return '<p>No products to compare.</p>';
     const labels=[];
     fams.forEach(f=>Object.keys(f.specs).forEach(l=>{if(!labels.includes(l)) labels.push(l);}));
+    const dealerMode=state.promoOnly&&state.promoView==='dealer';
+    const matched=new Map(fams.map(f=>{
+      const offers=dealerMode?dealerOffers(f):[];
+      const offer=offers.find(item=>item.key===dealerOfferKeys.get(f.key))||offers[0];
+      return [f.key,offer?.variant||selectedPriceVariant(f)];
+    }));
     const rows=['Brand','Power','Series','Starting Price','Availability'].concat(labels.slice(0,10));
     return '<div class="market-compare-scroll"><table><thead><tr><th>Specification</th>'+fams.map(f=>'<th>'+esc(f.brand+' '+f.model)+'</th>').join('')+'</tr></thead><tbody>'+
       rows.map(r=>'<tr><th>'+esc(r)+'</th>'+fams.map(f=>{
@@ -2443,9 +2443,9 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         if(r==='Brand') v=f.brand;
         else if(r==='Power') v=f.power;
         else if(r==='Series') v=f.series;
-        else if(r==='Starting Price'){const chosen=selectedPriceVariant(f);v=chosen.msrp?money(chosen.msrp):'Contact Us';}
+        else if(r==='Starting Price'){const chosen=matched.get(f.key);v=chosen.msrp?money(chosen.msrp):'Contact Us';}
         else if(r==='Availability') v=availabilityText(f);
-        else v=selectedPriceVariant(f).specs?.[r]||f.specs[r]||'';
+        else v=matched.get(f.key).specs?.[r]||f.specs[r]||'';
         return '<td>'+esc(v)+'</td>';
       }).join('')+'</tr>').join('')+'</tbody></table></div>';
   }
@@ -2860,6 +2860,16 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     });
 
     document.addEventListener('change',e=>{
+      const dealerSelect=e.target.closest?.('[data-dealer-offer]');
+      if(dealerSelect&&state.promoOnly&&state.promoView==='dealer'){
+        const family=DATA.filtered.find(item=>item.key===dealerSelect.dataset.dealerOffer);
+        if(family){
+          dealerOfferKeys.set(family.key,dealerSelect.value);
+          refreshSelectedCard(family);
+          document.querySelector('[data-dealer-offer="'+CSS.escape(family.key)+'"]')?.focus({preventScroll:true});
+        }
+        return;
+      }
       const el=e.target;
       if(el.matches('[data-cart-variant]')){
         const f=activeFamilies().find(f=>f.key===el.dataset.cartVariant),index=Number(el.value.slice(el.value.lastIndexOf('|')+1));

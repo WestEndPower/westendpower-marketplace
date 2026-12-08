@@ -7,9 +7,10 @@ test('changing an offer pill filters the current equipment selection in place on
  const vm=require('node:vm');
  for(const file of ['universal/marketplace.js','shop-by-product.html','shop-by-brand.html']){
   const source=fs.readFileSync(path.resolve(__dirname,'..',file),'utf8'),start=source.indexOf('  function renderPromotionControls(){'),end=source.indexOf('  function marketplaceRowMatches(',start);
-  let change;const location={href:'https://westendpower.github.io/westendpower-marketplace/marketplace.html?category=Blowers&brand=STIHL&q=BGA&promo=current'};
+  let change,options;const location={href:'https://westendpower.github.io/westendpower-marketplace/marketplace.html?category=Blowers&brand=STIHL&q=BGA&promo=current'};
   const host={append(){}},state={promoOnly:true,promoView:'current',category:'Blowers'},renders=[];
-  vm.runInNewContext(source.slice(start,end)+';renderPromotionControls();',{location,URL,URLSearchParams,state,DATA:{inventoryByBrand:new Map()},$:()=>host,document:{createElement:()=>({})},renderTopFilters:()=>renders.push('top'),renderSidebar:()=>renders.push('sidebar'),filterFamilies:()=>renders.push('products'),window:{WestEndPromotions:{renderControls:(_host,_view,onChange)=>{change=onChange;}}}});
+  vm.runInNewContext(source.slice(start,end)+';renderPromotionControls();',{location,URL,URLSearchParams,state,DATA:{inventoryByBrand:new Map()},$:()=>host,document:{createElement:()=>({})},renderTopFilters:()=>renders.push('top'),renderSidebar:()=>renders.push('sidebar'),filterFamilies:()=>renders.push('products'),window:{WestEndPromotions:{renderControls:(_host,_view,onChange,settings)=>{change=onChange;options=settings;}}}});
+  assert.equal(options.showAllPromotions,true,file);
   await change('coming');
   assert.equal(state.promoView,'coming',file);assert.equal(state.category,'Blowers',file);
   assert.deepEqual(renders,['top','sidebar','products'],file);
@@ -59,7 +60,7 @@ test('0.00% Offers requires protected SKU eligibility rather than public group f
  assert.equal(p.matches({...base,PromotionZeroFinance:'T'},'zero',[],'2026-11-01'),true);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T',FinancingEligible:'F'},'zero',[program],'2026-11-01'),false);
  assert.equal(p.matches({...base,PromotionZeroFinance:'T',Active:'F'},'zero',[program],'2026-11-01'),false);
- assert.deepEqual(Object.values(p.views),['Current','Expiring Soon','0% Financing','Coming Soon','Dealer Specials']);
+ assert.deepEqual(Object.values(p.views),['Current','Sale','0% Financing','Coming Soon','Dealer Specials']);
 });
 test('finance projection is applied by brand and SKU and rejects legacy unverified responses',async()=>{
  const saved=global.fetch,rows=[{...base},{...base,BrandID:'STIHL',SKU:'4313 011 2121 US'}];
@@ -77,7 +78,7 @@ test('special programs require customer discount and equipment eligibility, with
  assert.equal(p.matches({...base,FleetTier2Discount:'100'},'fleet'),true);
  assert.equal(p.matches({...base,FleetEligible:'F',FleetTier2Discount:'100'},'fleet'),false);
  assert.equal(p.matches({...base,Active:'F',FirstRespondersDiscount:'100'},'responders'),false);
- assert.deepEqual(Object.keys(p.views),['current','expiring','zero','coming','dealer']);
+ assert.deepEqual(Object.keys(p.views),['current','sale','zero','coming','dealer']);
 });
 test('published Toro data carries November rebates and compatible 0% finance without spreadsheet errors',()=>{
  const root=path.resolve(__dirname,'..'),read=name=>parse(fs.readFileSync(path.join(root,'brands/toro/data/'+name+'.csv'),'utf8'));
@@ -96,4 +97,12 @@ test('initial zero URL loads finance flags before URL state is applied on every 
   await vm.runInNewContext(source.slice(start,end)+";ensurePromotionPrograms('zero');",{state:{promoView:'current'},DATA,window:{WestEndPromotions:{loadFinanceCatalog:async()=>{finance++;},loadProgramCatalog:async()=>{special++;}}}});
   assert.equal(finance,1,file);assert.equal(special,0,file);assert.equal(DATA.promotionProgramsError,false,file);
  }
+});
+
+test('Sale includes published active sale prices and excludes rebate-only or upcoming offers',()=>{
+ const sale={...base,MSRP:'1500',SalePrice:'1200',SaleStartDate:'2026-12-01',SaleEndDate:'2026-12-31'};
+ const day='2026-12-08';
+ assert.equal(p.matches(sale,'sale',[],day),true);
+ assert.equal(p.matches({...sale,SaleStartDate:'2026-12-10'},'sale',[],day),false);
+ assert.equal(p.matches({...sale,SalePrice:'0',RebateToCustomer:'100',RebateStartDate:'2026-12-01'},'sale',[],day),false);
 });
