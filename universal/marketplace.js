@@ -1201,19 +1201,43 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     await DATA.promotionProgramsRequest;
   }
 
+  function promotionResults(){
+    return state.promoOnly&&state.promoView!=='group';
+  }
+
+  function groupPromotionControl(){
+    const active=state.promoOnly&&state.promoView==='group';
+    return '<button type="button" class="market-chip market-promotions-link'+(active?' active':'')+'" data-group-promotions aria-pressed="'+active+'">Promotions</button>';
+  }
+
   function renderPromotionControls(){
+    const visible=promotionResults();
+    $('#market-app').toggleAttribute('data-promotion-results',visible);
     let host=$('#market-promotion-controls');
+    if(!host&&!visible)return;
     if(!host){host=document.createElement('section');host.id='market-promotion-controls';$('.market-shop-nav').before(host);}
-    host.hidden=!state.promoOnly;
+    host.hidden=!visible;
+    if(!visible)return;
+    document.body.classList.remove('market-mobile-filters-open');
+    window.WestEndPromotions.renderControls(host,state.promoView,null,{categoryLinks:true,dealerAvailable:[...DATA.inventoryByBrand.values()].some(inventory=>inventory.dealerSpecialsReady===true)});
+    if(DATA.promotionProgramsError&&state.promoView==='zero'){const note=document.createElement('p');note.className='wep-promo-note';note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
+  }
+
+  async function toggleGroupPromotions(){
+    state.promoOnly=!(state.promoOnly&&state.promoView==='group');
+    state.promoView='group';
+    syncMarketplaceUrl(true);
+    renderTopFilters();
+    renderSidebar();
+    filterFamilies();
+    track('marketplace_promos');
     if(!state.promoOnly)return;
-    window.WestEndPromotions.renderControls(host,state.promoView,async value=>{
-      state.promoView=value;
-      if(value==='zero')await ensurePromotionPrograms();
+    await ensurePromotionPrograms();
+    if(state.promoOnly&&state.promoView==='group'){
       renderTopFilters();
       renderSidebar();
       filterFamilies();
-    },{showAllPromotions:true,dealerAvailable:[...DATA.inventoryByBrand.values()].some(inventory=>inventory.dealerSpecialsReady===true)});
-    if(DATA.promotionProgramsError&&state.promoView==='zero'){const note=document.createElement('p');note.className='wep-promo-note';note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
+    }
   }
 
   function marketplaceRowMatches(
@@ -1432,13 +1456,18 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const context=$('#market-context');
     const categoryHost=$('#market-categories');
     const widthHost=$('#market-width');
+    if(promotionResults()){
+      powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=true;
+      $('#market-refine')?.classList.remove('wep-compact-active');
+      return;
+    }
 
     const compactFilters=state.shopMode==='equipment' && (window.WEPGeneratedCatalog || state.category) && window.WEPCompactFilters;
     $('#market-refine')?.classList.toggle('wep-compact-active',!!compactFilters);
     if(compactFilters){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
-      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,options),
+      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),promotionControl:groupPromotionControl(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,options),
         hosts:[context,$('#market-mobile-context')],changed(){renderTopFilters();renderSidebar();filterFamilies();}});
       widthHost.hidden=true;widthHost.innerHTML='';renderComponentNavigation();return;
     }
@@ -1583,7 +1612,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
             'All Models' +
           '</button>' +
 
-          '<a class="market-chip market-promotions-link" href="promotions.html">Promotions</a>' +
+          groupPromotionControl() +
 
           '<button type="button" ' +
             'class="market-chip' +
@@ -2533,8 +2562,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     state.modelFilter=clean(params.get('model'));
     const promo=params.get('promo');
     const knownPromotion=Object.hasOwn(window.WestEndPromotions.views,promo);
-    state.promoOnly=knownPromotion||promo==='1'||promo==='current';
-    state.promoView=knownPromotion?promo:'sale';
+    state.promoOnly=knownPromotion||['group','1','current'].includes(promo);
+    state.promoView=knownPromotion?promo:'group';
     state.buyOnline=params.get('online')==='1';
     state.search=clean(params.get('q'));
 
@@ -2624,6 +2653,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         document.body.classList.remove('market-mobile-filters-open');
         return;
       }
+
+      if(e.target.closest('[data-group-promotions]')){void toggleGroupPromotions();return;}
 
       if(e.target.closest('[data-market-home]')){
         returnMarketplaceHome();return;
@@ -3109,7 +3140,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       let [products,batteries,chargers,compatibility,financePrograms,settingsRows]=catalog;
       if(window.WEPGeneratedCatalog)products=window.WEPGeneratedCatalog.products(products);
       DATA.products=products;
-      if(new URLSearchParams(location.search).get('promo')==='zero')await ensurePromotionPrograms();
+      if(['zero','group','1','current'].includes(new URLSearchParams(location.search).get('promo')))await ensurePromotionPrograms();
       DATA.batteries=batteries;
       DATA.chargers=chargers;
       DATA.compatibility=compatibility;

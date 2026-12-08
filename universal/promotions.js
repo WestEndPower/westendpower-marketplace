@@ -63,6 +63,7 @@
  }
  function matches(row,view='current',programs=[],day=today()){
   if(!row||!yes(row.Active))return false;
+  if(view==='group')return matches(row,'sale',programs,day)||matches(row,'zero',programs,day);
   if(view==='zero')return yes(row.FinancingEligible)&&yes(row.PromotionZeroFinance);
   if(view==='responders')return yes(row.PromotionFirstResponders)||number(row.FirstRespondersDiscount)>0;
   if(view==='fleet')return yes(row.PromotionFleet)||(yes(row.FleetEligible)&&[1,2,3].some(t=>number(row['FleetTier'+t+'Discount'])>0));
@@ -81,14 +82,20 @@
    dialog.addEventListener('close',()=>{dialog.remove();resolve(accepted);},{once:true});dialog.showModal();
   });
  }
- function renderControls(host,view,onChange,{dealerAvailable=false,showAllPromotions=false,allowClear=false}={}){
+ function renderControls(host,view,onChange,{dealerAvailable=false,categoryLinks=false,allowClear=false}={}){
   host.replaceChildren();host.className='wep-promo-controls';
   const buttons=document.createElement('div');buttons.className='wep-promo-buttons';buttons.setAttribute('role','group');buttons.setAttribute('aria-label','Promotion type');
-  if(showAllPromotions){
+  if(categoryLinks){
    const all=document.createElement('a');all.href='promotions.html';all.textContent='All Promotions';buttons.append(all);
   }
   for(const [value,label] of Object.entries(views)){
    if(value==='dealer'&&!dealerAvailable&&view!=='dealer')continue;
+   if(categoryLinks){
+    const link=document.createElement('a');
+    link.href='promotions.html?'+new URLSearchParams({promo:value});link.textContent=label;
+    if(value===view)link.setAttribute('aria-current','true');
+    buttons.append(link);continue;
+   }
    const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.promotionView=value;button.setAttribute('aria-pressed',String(value===view));
    button.onclick=async()=>{
     if(value===view){if(allowClear)onChange('');return;}

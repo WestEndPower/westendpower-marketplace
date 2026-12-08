@@ -68,7 +68,7 @@
   if(!list.some(g=>g[0]===open))open='';
   const top=['<button type="button" class="market-chip'+(!state.seriesFilter&&!state.modelFilter&&!state.subcategory?' active':'')+'" data-compact-action="models">All Models</button>'];
   top.push(subcategoryButtons(context));
-  const promos='<a class="market-chip market-promotions-link" href="promotions.html">Promotions</a>';
+  const promos=context.promotionControl??'<a class="market-chip market-promotions-link" href="promotions.html">Promotions</a>';
   for(const g of list){
    if(g[0]==='power')continue;
    const selected=builderSelected(g,state),suffix=selected.length?(g[5]||g[0]==='packages'?' ('+selected.length+')':': '+selected[0]):'';
