@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="universal/equipment-images.css?v=1">
 <script src="universal/dealer-portal-link.js?v=20261024-portal-auth2" defer></script><script src="universal/site-tracking.js?v=20261105-views1" defer></script></head>
 <body><main>
-<nav><a id="marketplace-return" href="marketplace.html">← Return to Marketplace selection</a><button id="print" type="button">Print Payment Options</button></nav>
+<nav><a id="marketplace-return" href="shop-by-product.html">← Return to equipment selection</a><button id="print" type="button">Print Payment Options</button></nav>
 <header class="hero"><h1 id="title">Payment Options</h1><p id="description"></p><div class="selection" id="selection"></div><div class="selection" id="inventory-selection"></div><div class="selection"><label for="quote-quantity">Quantity</label><input id="quote-quantity" type="number" min="1" max="100" step="1" value="1"><span id="quantity-note" class="note"></span></div></header>
 <div id="options" aria-live="polite"><p>Loading payment options…</p></div>
 <footer><p>Payments shown for the selected quantity include applicable Connecticut sales tax and listed freight. Application fees are shown separately and included in the amount financed. Where actual freight still needs confirmation, final totals and payments are withheld. Financing is subject to credit approval and program requirements. Pricing and availability will be confirmed before purchase.</p><div class="contact"><div><strong>NEW MILFORD</strong><br>265 Danbury Road · <a href="tel:8603558722">860-355-8722</a></div><div><strong>DANBURY</strong><br>56 Beaver Brook Road · <a href="tel:2037923030">203-792-3030</a></div></div></footer>
@@ -26,7 +26,7 @@ const params=new URLSearchParams(location.search),brand=(params.get('brand')||''
 const returnLink=document.getElementById('marketplace-return');
 let returnTarget='';
 try{const value=params.get('return');const url=new URL(value||'',location.href);if(value&&url.origin===location.origin&&/^https?:$/.test(url.protocol))returnTarget=url.href}catch(_){}
-returnLink.href=returnTarget||('marketplace.html?'+new URLSearchParams({brand,sku}).toString());
+returnLink.href=returnTarget||('shop-by-product.html?'+new URLSearchParams({brand,q:sku}).toString());
 const $=id=>document.getElementById(id),clean=v=>String(v==null?'':v).trim(),num=v=>{const n=Number(clean(v).replace(/[$,%]/g,''));return Number.isFinite(n)?n:0;};
 const esc=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(v)||0);
@@ -209,9 +209,9 @@ async function load(){
  const compat=(results[3].status==='fulfilled'?results[3].value:[]).filter(row=>!/^(F|FALSE|N|NO|0)$/i.test(clean(row.Active)));
  const rows=results.slice(0,3).filter(r=>r.status==='fulfilled').flatMap(r=>r.value);
  let selected=rows.find(r=>clean(r.SKU).toUpperCase()===sku.toUpperCase());
- if(!selected)throw new Error('This product could not be found. Return to Marketplace and choose it again.');
+ if(!selected)throw new Error('This product could not be found. Return to Shop by Product and choose it again.');
  const model=clean(selected.MarketplaceFamily)||clean(selected.Model);
- if(!returnTarget)returnLink.href='marketplace.html?'+new URLSearchParams(model?{brand,model}:{brand}).toString();
+ if(!returnTarget)returnLink.href='shop-by-product.html?'+new URLSearchParams(model?{brand,model}:{brand}).toString();
  const related=rows.filter(r=>(clean(r.SKU).toUpperCase()===sku.toUpperCase() || (model&&(clean(r.MarketplaceFamily)||clean(r.Model))===model)) && !/^(F|FALSE|0)$/i.test(clean(r.Active)));
  const key=v=>clean(v).toUpperCase().replace(/[^A-Z0-9]/g,'');
  const recommendationFor=tool=>{

@@ -211,7 +211,7 @@
 
  function modelQr(product, profile, makeQr, offers) {
   const url = new URL('https://westendpower.github.io/westendpower-marketplace/product-options.html');
-  const returnUrl = new URL('marketplace.html', url);
+  const returnUrl = new URL('shop-by-product.html', url);
   if (clean(product.Category)) returnUrl.searchParams.set('category', clean(product.Category));
   returnUrl.searchParams.set('brand', profile.id);
   url.search = new URLSearchParams({brand: profile.id, sku: product.SKU, return: returnUrl.pathname + returnUrl.search});

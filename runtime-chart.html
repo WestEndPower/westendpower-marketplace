@@ -31,7 +31,7 @@ function parseCSV(text){const rows=[];let row=[],field='',quoted=false;for(let i
 async function csv(path){const r=await fetch(path,{cache:'no-store'});if(!r.ok)throw new Error(path+' '+r.status);return parseCSV(await r.text())}
 function val(row,id,suffix){for(let i=1;i<=10;i++){if(clean(row['BatteryID'+i]).toUpperCase()===id.toUpperCase())return clean(row['RunTime'+suffix+i])}return ''}
 async function init(){
- const back=document.getElementById('back');back.href=ret||('./marketplace.html?category='+encodeURIComponent(category));back.textContent='← Return to '+category;
+ const back=document.getElementById('back');back.href=ret||('./shop-by-product.html?category='+encodeURIComponent(category));back.textContent='← Return to '+category;
  try{
   const [products,runtime,batteries]=await Promise.all([csv('brands/stihl/data/products.csv'),csv('brands/stihl/data/compatibility-runtime.csv'),csv('brands/stihl/data/batteries.csv')]);
   const product=products.find(x=>clean(x.SKU)===sku);if(!product)throw new Error('Product SKU not found');

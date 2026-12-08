@@ -25,9 +25,7 @@
   }
   function render(controller){
     const {nav}=controller;nav.replaceChildren();nav.classList.add('wep-brand-navigation');nav.setAttribute('aria-label','Shop by brand');
-    const back=navLink('← Marketplace',market+'marketplace.html');
-    back.addEventListener('click',event=>{event.preventDefault();controller.mode=false;nav.classList.remove('wep-brand-navigation');nav.setAttribute('aria-label','Site navigation');nav.replaceChildren(...controller.original);back.blur();nav.querySelector('a,summary')?.focus();});
-    nav.append(back,navLink('Shop by Product',market+'shop-by-product.html'));
+    nav.append(navLink('Shop by Product',market+'shop-by-product.html'));
     for(const profile of profiles){
       const id=String(profile.id).toUpperCase(),label=names[id]||profile.name||id;
       const brandLink=navLink(label,market+'shop-by-brand.html?'+new URLSearchParams({brand:id}));
@@ -54,8 +52,12 @@
     document.querySelectorAll('.wep-nav').forEach(nav=>{
       wire(nav);
       // Generated pages already have crawlable links rendered by the server.
-      if(nav.hasAttribute('data-wep-brand-navigation'))return;
-      const controller={nav,original:[...nav.childNodes],mode:false};controllers.push(controller);
+      if(nav.hasAttribute('data-wep-brand-navigation')){
+        const oldHome=nav.querySelector(':scope > a[href$="/marketplace.html"]');
+        if(oldHome)oldHome.replaceWith(navLink('Shop by Product',market+'shop-by-product.html'));
+        return;
+      }
+      const controller={nav,mode:false};controllers.push(controller);
       nav.addEventListener('click',event=>{
         const trigger=event.target.closest('a,summary');if(!trigger||controller.mode)return;
         const href=trigger.matches('a')?new URL(trigger.href):null;

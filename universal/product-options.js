@@ -14,8 +14,8 @@ function updateReturn(product,brand){
  if(brand)params.set('brand',brand.toUpperCase());
  if(category!=='Equipment')params.set('category',category);
  if(product&&String(product.Model||'').trim())params.set('model',String(product.Model).trim());
- $('return-link').href=safeReturn||('./marketplace.html'+(params.size?'?'+params.toString():''));
- $('return-link').textContent='← Return to '+(safeReturn?(/\/checkout(?:\.html)?\/?$/i.test(new URL(safeReturn).pathname)?'Quote':'Marketplace selection'):category);
+ $('return-link').href=safeReturn||('./shop-by-product.html'+(params.size?'?'+params.toString():''));
+ $('return-link').textContent='← Return to '+(safeReturn?(/\/checkout(?:\.html)?\/?$/i.test(new URL(safeReturn).pathname)?'Quote':'equipment selection'):category);
 }
 // WEP_MARKET_OPTIONS_V1
 let selectedProduct=null,selectedBrand='',stockLocations=[],buildContext=null;

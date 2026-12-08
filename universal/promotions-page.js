@@ -12,7 +12,7 @@
   if(field||row.length){row.push(field.replace(/\r$/,''));rows.push(row);}const headers=(rows.shift()||[]).map(v=>v.replace(/^\uFEFF/,'').trim());return rows.filter(r=>r.some(clean)).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]||''])));
  }
  async function fetchCSV(path){const r=await fetch(path,{cache:'no-cache'});if(!r.ok)throw Error('Unable to load promotion data.');return csv(await r.text());}
- const href=(category,sub='',power='')=>'marketplace.html?'+new URLSearchParams({promo:view,category,...(sub?{subcategory:sub}:{}),...(power?{power}:{}),...(query?{q:query}:{})});
+ const href=(category,sub='',power='')=>'shop-by-product.html?'+new URLSearchParams({promo:view,category,...(sub?{subcategory:sub}:{}),...(power?{power}:{}),...(query?{q:query}:{})});
  const unique=values=>[...new Set(values)].filter(Boolean);
  function imageURL(value){if(!clean(value))return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
  function draw(){
