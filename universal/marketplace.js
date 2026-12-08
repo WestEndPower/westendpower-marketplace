@@ -888,7 +888,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const key=financeSummaryKey(f),url=new URL(buildHref||catalogBuildUrl(f));url.hash='';
     const bottom=new URL(url);bottom.hash='wep-itemized-quote';
     const links='<div class="market-card-price-links"><a class="market-payment-options" target="_blank" rel="noopener noreferrer" href="'+esc(url.href)+'">View All Promotions</a><a class="market-payment-options" target="_blank" rel="noopener noreferrer" href="'+esc(bottom.href)+'">Out-the-Door Price</a></div>';
-    if(!key || /\|$/.test(key))return links;
+    if(!key || /\|$/.test(key)||selectedStock(f))return links;
     const summary=DATA.financeSummaryCache.get(key);
     if(!summary||summary.none)return (!summary?'<div class="market-finance-pending" role="status">Updating financing…</div>':'')+links;
     return '<div class="market-card-finance"><div class="market-card-finance-apr">'+esc(summary.aprLabel)+' for '+esc(summary.termMonths)+' Months</div>'+'<div class="market-card-finance-payment"><strong>'+money(summary.monthly)+'<span> per Month (est.)</span></strong></div>'+'<div class="market-card-finance-down"'+(summary.requiredDown>0?'':' aria-hidden="true"')+'>'+(summary.requiredDown>0?money(summary.requiredDown)+' required down':'&nbsp;')+'</div>'+((summary.expirationLabel||((isCompactTractor(f)||window.WestEndEquipmentPackages?.tool(f))&&summary.rebateCompatible===false))?'<div class="market-card-finance-note">'+esc(summary.expirationLabel||'')+((isCompactTractor(f)||window.WestEndEquipmentPackages?.tool(f))&&summary.rebateCompatible===false?' <span class="market-card-finance-rebate">(In lieu of customer rebate)</span>':'')+'</div>':'')+links+'</div>';
@@ -896,14 +896,14 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
   async function requestMarketplaceFinanceSummary(f){
     const key=financeSummaryKey(f);
-    if(!key || /\|$/.test(key) ||
+    if((state.promoOnly&&state.promoView==='dealer') || !key || /\|$/.test(key) || selectedStock(f) ||
        DATA.financeSummaryCache.has(key) ||
        DATA.financeSummaryPending.has(key)){
       return;
     }
 
     const variant=marketplaceFinanceVariant(f);
-    const sku=clean(variant.sku),quantity=selectedPriceQuantity(f),row=selectedPaymentRow(variant),inventoryId=selectedInventoryId(f),stock=selectedStock(f);
+    const sku=clean(variant.sku),quantity=selectedPriceQuantity(f),row=selectedPaymentRow(variant),inventoryId='';
     const brandId=clean(f.brand).toUpperCase();
 
     const request=(async()=>{
@@ -935,7 +935,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         const publishedDown=window.WestEndPayments.programMinimumDown(program,publishedTotal);
         const publishedFinanced=Math.max(publishedTotal-publishedDown,0)+summary.applicationFee;
         const displaySummary={...summary,requiredDown:publishedDown,monthly:window.WestEndPayments.monthlyPayment(publishedFinanced,summary.apr,summary.termMonths)};
-        DATA.financeSummaryCache.set(key,stock?summary:displaySummary);
+        DATA.financeSummaryCache.set(key,displaySummary);
       }catch(error){
         if(error.name==='AbortError')return;
         console.warn('Marketplace finance summary unavailable for '+key,error);
@@ -1187,6 +1187,10 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       .join(' + ');
   }
   function marketplaceRowHasPromo(row){
+    if(state.promoView==='dealer'){
+      const item=inventorySkuSet(row.BrandID||row.BrandName).get(skuKey(row.SKU));
+      return item?.dealerSpecial===true||Boolean(item?.selections?.some(unit=>unit.dealerSpecial===true));
+    }
     return window.WestEndPromotions.matches(row,state.promoView,DATA.promotionFinance||[]);
   }
 
@@ -1202,9 +1206,13 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(!host){host=document.createElement('section');host.id='market-promotion-controls';$('.market-shop-nav').before(host);}
     host.hidden=!state.promoOnly;
     if(!state.promoOnly)return;
-    window.WestEndPromotions.renderControls(host,state.promoView,value=>{
-      const target=new URL('promotions.html?'+new URLSearchParams({promo:value}),document.baseURI||location.href).href;location.href=window.WEPCartHandoff?.url(target)||target;
-    });
+    window.WestEndPromotions.renderControls(host,state.promoView,async value=>{
+      state.promoView=value;
+      if(value==='zero')await ensurePromotionPrograms();
+      renderTopFilters();
+      renderSidebar();
+      filterFamilies();
+    },{dealerAvailable:[...DATA.inventoryByBrand.values()].some(inventory=>inventory.dealerSpecialsReady===true)});
     const back=document.createElement('a');back.href='promotions.html?promo='+state.promoView;back.textContent='← Promotion categories';back.className='wep-promo-note';host.append(back);
     if(DATA.promotionProgramsError&&state.promoView==='zero'){const note=document.createElement('p');note.textContent='Program availability is temporarily unavailable. Please refresh or see store for details.';note.setAttribute('role','status');host.append(note);}
   }
@@ -2252,7 +2260,38 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const url=new URL(paymentSelectionUrl(f));url.pathname=url.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');return url.href;
   }
   function catalogSpecs(f){const v=selectedPriceVariant(f);return Object.entries(v.specs||f.specs||{}).filter(([,value])=>clean(value)).slice(0,4);}
+  function dealerSpecialCard(f){
+    const links=[];
+    const variants=relevantVariants(f);
+    const inventory=inventorySkuSet(f.brand);
+    for(const variant of variants){
+      const data=inventory.get(skuKey(variant.sku));
+      const units=(data?.selections||[]).filter(unit=>unit.dealerSpecial===true);
+      const choices=units.length?units:data?.dealerSpecial===true?[null]:[];
+      for(const unit of choices){
+        const params=new URLSearchParams({brand:f.brand,sku:variant.sku,quantity:'1',return:(window.WEPGeneratedCatalog?location.origin:'')+location.pathname+location.search});
+        if(unit?.unitRef)params.set('unit',unit.unitRef);
+        else if(unit?.selectionId)params.set('inventoryId',unit.selectionId);
+        else params.set('stockChoice','orderable');
+        const details=clean(variant.description)||clean(variant.model)||clean(variant.sku);
+        const locationLabel=clean(unit?.store);
+        const price=variant.msrp>0?money(variant.msrp):'Contact Us';
+        const tagParams=new URLSearchParams(params);tagParams.set('dealerSpecial','1');
+        links.push('<section class="market-price-row"><strong>'+esc(details)+'</strong><p>SKU '+esc(variant.sku)+(locationLabel?' · '+esc(locationLabel):'')+'</p>'+
+          '<div class="wep-card-msrp"><span>MSRP</span><strong>'+esc(price)+'</strong></div>'+
+          '<div class="market-card-price-links"><a class="market-payment-options" href="price-tag.html?'+esc(tagParams.toString())+'">Price Tag</a>'+
+          '<a class="market-payment-options" href="product-options.html?'+esc(params.toString())+'">See price in Build &amp; Buy</a></div></section>');
+      }
+    }
+    const first=variants[0],image=clean(first?.marketplaceRow?.ImageURL)||f.image;
+    const heading=clean(first?.description)||clean(f.model);
+    return '<article class="market-card wep-blended-card" data-key="'+esc(f.key)+'"><header class="market-card-head"><h3><strong>'+esc(heading)+'</strong></h3></header>'+
+      (image?'<div class="market-image-wrap"><span class="market-image"><img src="'+esc(image)+'" alt="'+esc(heading)+'" loading="lazy"></span></div>':'')+
+      links.join('')+'</article>';
+  }
+
   function card(f){
+    if(state.promoOnly&&state.promoView==='dealer')return dealerSpecialCard(f);
     if(window.WestEndMarketplaceCard)return window.WestEndMarketplaceCard.render(f,{imagePriority:DATA.filtered[0]?.key===f.key?'high':'auto',selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,promoInfo,money,state,DATA,currentPrice,inventoryMarkup,inventoryStatus:familyInventoryStatus,selectPackageVariant,refreshSelectedCard,selectedPriceQuantity,updateCartFloat,track,compactBaseVariant});
     const first=selectedPriceVariant(f),specs=catalogSpecs(f),url=catalogBuildUrl(f),heading=clean(first.description)||clean(f.model)||clean(first.sku);
     const productUrl='product.html?'+new URLSearchParams({brand:f.brand,sku:first.sku||''}),promo=isCompactTractor(f)?null:promoInfo(first);
@@ -3018,6 +3057,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
           const data=await response.json();
           const inventory=new Map();inventory.loaded=true;
+          inventory.dealerSpecialsReady=data.dealerSpecialsVersion===1;
 
           for(const item of (Array.isArray(data.availability)?data.availability:[])){
             const sku=skuKey(item.sku);
@@ -3025,7 +3065,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
             inventory.set(sku,{
               quantity:Math.max(0,num(item.quantity)),
               onOrderQuantity:Math.max(0,num(item.onOrderQuantity)),
-              selections:Array.isArray(item.selections)?item.selections:[]
+              dealerSpecial:inventory.dealerSpecialsReady&&item.dealerSpecial===true,
+              selections:Array.isArray(item.selections)?item.selections.map(unit=>({...unit,dealerSpecial:inventory.dealerSpecialsReady&&unit.dealerSpecial===true})):[]
             });
           }
 

@@ -4,6 +4,30 @@
  const clean=v=>String(v??'').trim(),yes=v=>/^(T|TRUE|Y|YES|1)$/i.test(clean(v));
  const esc=v=>clean(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const params=new URLSearchParams(location.search);let view=Object.hasOwn(api.views,params.get('promo'))?params.get('promo'):'current',products=[],programs=[],query='',financeError=false;
+ let dealerReady=false;
+ const dealerSkus=new Set();
+ const canonicalSku=value=>clean(value).toUpperCase().replace(/[^A-Z0-9]/g,'');
+ const dealerKey=(brand,sku)=>clean(brand).toUpperCase()+'|'+canonicalSku(sku);
+ async function loadDealerSpecials(){
+  const brands=unique(products.map(row=>clean(row.BrandID).toUpperCase()));
+  await Promise.all(brands.map(async brand=>{
+   try{
+    const response=await fetch('https://westendpower-configurator-api.westendpower-nm.workers.dev/inventory-availability',{
+     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({brandId:brand})
+    });
+    if(!response.ok)return;
+    const data=await response.json();
+    if(data.dealerSpecialsVersion!==1||!Array.isArray(data.availability))return;
+    dealerReady=true;
+    for(const item of data.availability){
+     if(item.dealerSpecial===true||item.selections?.some(unit=>unit.dealerSpecial===true)){
+      dealerSkus.add(dealerKey(brand,item.sku));
+     }
+    }
+   }catch(error){console.warn('Dealer Specials unavailable for '+brand,error);}
+  }));
+  draw();
+ }
  let paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const unpack=table=>(table.rows||[]).map(values=>{const row=Object.fromEntries(table.headers.map(h=>[h,'']));if(table.encoding==='dense')table.headers.forEach((h,i)=>row[h]=values[i]);else for(let i=0;i<values.length;i+=2)row[table.headers[values[i]]]=values[i+1];return row;});
  function csv(text){
@@ -16,8 +40,8 @@
  const unique=values=>[...new Set(values)].filter(Boolean);
  function imageURL(value){if(!clean(value))return '';try{const u=new URL(value,location.href);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
  function draw(){
-  api.renderControls(controls,view,next=>{view=next;query='';document.getElementById('market-search').value='';history.pushState({},'',new URL('promotions.html?'+new URLSearchParams({promo:view}),location.href));draw();});
-  const matching=products.filter(row=>api.matches(row,view,programs)&&(!query||[row.BrandID,row.Description,row.Model,row.Category,row.SubCategory,row.SKU].some(v=>clean(v).toLowerCase().includes(query))));
+  api.renderControls(controls,view,next=>{view=next;query='';document.getElementById('market-search').value='';history.pushState({},'',new URL('promotions.html?'+new URLSearchParams({promo:view}),location.href));draw();},{dealerAvailable:dealerReady});
+  const matching=products.filter(row=>(view==='dealer'?yes(row.Active)&&dealerSkus.has(dealerKey(row.BrandID,row.SKU)):api.matches(row,view,programs))&&(!query||[row.BrandID,row.Description,row.Model,row.Category,row.SubCategory,row.SKU].some(v=>clean(v).toLowerCase().includes(query))));
   const categories=unique(matching.map(row=>clean(row.Category))).filter(c=>!/^batteries|chargers$/i.test(c)).sort((a,b)=>a.localeCompare(b));
   document.getElementById('promo-category-count').textContent=categories.length+' equipment '+(categories.length===1?'category':'categories');
   if(financeError&&view==='zero'){document.getElementById('promo-category-count').textContent='Some financing availability could not be verified. Please refresh or see store for details.';}
@@ -42,6 +66,7 @@
    try{const response=await fetch('data/marketplace-catalog.json',{cache:'no-cache'});if(!response.ok)throw Error('Catalog unavailable');const bundle=await response.json();if(bundle.schema!==1||!bundle.financeSources?.length)throw Error('Catalog requires finance sources');products=bundle.productSources.flatMap(unpack);programs=bundle.financeSources.flatMap(source=>unpack(source).map(row=>({...row,BrandID:source.brand})));}
    catch{const brands=Object.keys(window.WESTEND_BRANDS||{});const sources=await Promise.all(brands.map(async brand=>({brand,products:await fetchCSV('brands/'+brand.toLowerCase()+'/data/products.csv'),finance:await fetchCSV('brands/'+brand.toLowerCase()+'/data/finance-programs.csv')})));products=sources.flatMap(s=>s.products);programs=sources.flatMap(s=>s.finance.map(row=>({...row,BrandID:s.brand})));}
    window.WESTEND_PUBLISHED_BRANDS=unique(products.filter(row=>yes(row.Active)).map(row=>clean(row.BrandID))).map(id=>({id}));window.dispatchEvent(new Event('westend:catalog-ready'));draw();
+   void loadDealerSpecials();
    try{await api.loadFinanceCatalog(products);financeError=false;}catch(error){financeError=true;console.warn(error.message);}draw();
    // Keep rollover correct even when this page is left open overnight.
    let day=api.today();setInterval(()=>{const next=api.today();if(next!==day){day=next;draw();}},60000);

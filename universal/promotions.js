@@ -5,7 +5,7 @@
  const yes=v=>/^(T|TRUE|Y|YES|1)$/i.test(clean(v));
  const number=v=>{const s=clean(v).replace(/[$,% ,]/g,'');return s!==''&&Number.isFinite(Number(s))?Number(s):NaN;};
  const key=v=>clean(v).toUpperCase().replace(/[^A-Z0-9]/g,'');
- const views={current:'Current',expiring:'Expiring Soon',zero:'0% Financing',coming:'Coming Soon'};
+ const views={current:'Current',expiring:'Expiring Soon',zero:'0% Financing',coming:'Coming Soon',dealer:'Dealer Specials'};
  const messages={responders:'Available to Military, Firefighters, Police Officers and EMT.',fleet:'For-profit landscape contractors only.'};
  const dayFormatter=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}),offerCache=new WeakMap();
  function today(now=new Date()){
@@ -81,16 +81,17 @@
    dialog.addEventListener('close',()=>{dialog.remove();resolve(accepted);},{once:true});dialog.showModal();
   });
  }
- function renderControls(host,view,onChange){
+ function renderControls(host,view,onChange,{dealerAvailable=false}={}){
   host.replaceChildren();host.className='wep-promo-controls';
   const heading=document.createElement('h1');heading.textContent='Promotions';
   const buttons=document.createElement('div');buttons.className='wep-promo-buttons';buttons.setAttribute('role','group');buttons.setAttribute('aria-label','Promotion type');
   for(const [value,label] of Object.entries(views)){
+   if(value==='dealer'&&!dealerAvailable&&view!=='dealer')continue;
    const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.promotionView=value;button.setAttribute('aria-pressed',String(value===view));
    button.onclick=async()=>{if(value!==view&&await confirmEligibility(value))onChange(value);};buttons.append(button);
   }
   const note=document.createElement('p');note.className='wep-promo-note';
-  note.textContent=view==='coming'?'Preview upcoming offers. Current prices apply until the offer starts.':view==='zero'?'Explore current 0.00% financing offers. Subject to credit approval and program terms.':messages[view]?messages[view]+' See store for details.':view==='expiring'?'Explore sales and customer rebates ending this month.':'Explore sale prices and customer rebates.';
+  note.textContent=view==='dealer'?'See dealer pricing for eligible equipment in Build & Buy.':view==='coming'?'Preview upcoming offers. Current prices apply until the offer starts.':view==='zero'?'Explore current 0.00% financing offers. Subject to credit approval and program terms.':messages[view]?messages[view]+' See store for details.':view==='expiring'?'Explore sales and customer rebates ending this month.':'Explore sale prices and customer rebates.';
   host.append(heading,buttons,note);
  }
  function offerLabels(row,view,programs,day=today()){
