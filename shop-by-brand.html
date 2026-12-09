@@ -710,6 +710,7 @@ html,body,.market-shell,.market-top-panel,#we-shared-nav{background:#176A14}
 .shop-category-card .shop-product-powers button{background:#fff;color:#25462c;border:1px solid #9aa99c;border-bottom:2px solid #718874;border-radius:5px;padding:6px 8px;min-height:30px;font-size:12px;font-weight:800;cursor:pointer}
 .shop-category-card .shop-product-powers button:hover{background:#edf4e9;border-color:#176A14}
 .shop-category-card .shop-carousel-window{display:block;padding-top:7px}
+.shop-category-card a.shop-tile-name,.shop-category-card a.shop-subimage{text-decoration:none;text-align:center}
 .shop-category-card .shop-carousel-controls{margin-top:4px}
 #market-app.shop-category-home [data-mobile-filters-open]{display:none}
 </style><style>
@@ -867,6 +868,7 @@ document.addEventListener('DOMContentLoaded', function () {
   launcher.hidden = false;
 });
 </script>
+<script src="universal/published-category-links.js?v=20261209"></script>
 <script>window.WESTEND_BRANDS = {
   STIHL: {
     id: "STIHL",
@@ -2565,6 +2567,7 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
     const brandRows=DATA.products.filter(row=>
       truthy(row.Active) && state.brand.has(clean(row.BrandID||row.BrandName).toUpperCase())
     );
+    const builderBrand=state.brand.size===1?[...state.brand][0]:'';
     return distinct(brandRows.map(row=>row.Category))
       .filter(category=>!/^(batteries|chargers)$/i.test(category))
       .map((category,categoryIndex)=>{
@@ -2572,7 +2575,8 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
         const subs=distinct(rows.map(p=>clean(p.SubCategory)).filter(Boolean)).sort((a,b)=>a.localeCompare(b)).slice(0,4);
         const choices=subs.length?subs:[''];
         const categoryAttr=' data-category="'+esc(category)+'"';
-        return '<article class="shop-tile shop-carousel shop-category-card" data-slide="0" data-count="'+choices.length+'" data-offset="'+categoryIndex+'" aria-label="'+esc(category)+'"><h2 class="shop-tile-heading"><button type="button" class="shop-tile-name"'+categoryAttr+'>'+esc(category)+'</button></h2><div class="shop-carousel-window">'+choices.map((sub,index)=>{
+        const builderAttrs=builderBrand?' data-builder-brand="'+esc(builderBrand)+'" data-builder-category="'+esc(category)+'"':'';
+        return '<article class="shop-tile shop-carousel shop-category-card"'+builderAttrs+' data-slide="0" data-count="'+choices.length+'" data-offset="'+categoryIndex+'" aria-label="'+esc(category)+'"><h2 class="shop-tile-heading"><button type="button" class="shop-tile-name"'+categoryAttr+'>'+esc(category)+'</button></h2><div class="shop-carousel-window">'+choices.map((sub,index)=>{
           const matching=rows.filter(p=>!sub||clean(p.SubCategory)===sub);
           const images=matching.map(p=>clean(p.ImageURL)).filter(Boolean);
           const image=images.length?images[Math.floor(Math.random()*images.length)]:'';
@@ -2634,6 +2638,7 @@ root.WestEndPayments={inventory,selectInventory,programs,quote,bestMarketplaceFi
       if(state.brand.size){
         categoryHost.innerHTML=renderBrandCategoryCards();
         if(!categoryHost.innerHTML)categoryHost.textContent='No equipment categories are available for this brand.';
+        else window.WEPPublishedCategoryLinks?.enhance(categoryHost);
         return;
       }
 
