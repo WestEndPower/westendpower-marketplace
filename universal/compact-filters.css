@@ -15,3 +15,8 @@
 #market-app .wep-filter-top .market-chip.active,#market-app .wep-filter-options .market-chip.active{background:var(--ink,#1b242b);color:#fff}
 
 #market-app .market-promotions-link{display:inline-flex;align-items:center;color:#000;text-decoration:none}
+
+#market-app .wep-filter-specs{margin-top:9px}
+#market-app #market-standard-filters{padding:0 10px 10px}
+#market-app #market-standard-filters .wep-filter-top,
+#market-app #market-standard-filters .wep-filter-options{justify-content:flex-start}
