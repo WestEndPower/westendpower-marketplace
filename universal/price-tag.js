@@ -85,7 +85,7 @@
    ctx = tools.context(published.row, catalog.runtime, catalog.batteries, catalog.chargers);
   }
   if (published && !cardOptions) {
-   return {tool, ctx, parts: published.parts || [], packagePrice: catalogPrice(published.row), packageNote: published.parts?.length ? '' : 'See store for package contents.'};
+   return {tool, ctx, parts: published.parts || [], packagePrice: catalogPrice(published.row), pairNote: 'Included battery and charger.', packageNote: published.parts?.length ? '' : 'See store for package contents.'};
   }
 
   const energy = cardOptions ? selectedEnergy(cardOptions, ctx) : [
@@ -114,6 +114,7 @@
    ? {amount: sum('amount'), msrp: sum('msrp'), onSale: items.some(item => item.onSale)}
    : null;
   return {tool, ctx, parts, packagePrice,
+   pairNote: cardOptions ? 'Selected battery and charger.' : 'Recommended battery and charger.',
    packageNote: verified ? '' : 'Ask us to confirm the required connection equipment.'};
  }
 
@@ -121,14 +122,15 @@
   return [...new Map([...options, ...included].map(row => [key(row.SKU), row])).values()];
  }
 
- function optionsMarkup(ctx, parts) {
-  const included = new Set(parts.map(part => key(part.row.SKU)));
-  const batteries = distinctComponents(ctx.batteries, parts.filter(part => part.type === 'Battery').map(part => part.row));
+ function optionsMarkup(ctx, parts, pairNote) {
+  const packageBatteries = distinctComponents([], parts.filter(part => part.type === 'Battery').map(part => part.row));
+  const packageChargers = distinctComponents([], parts.filter(part => part.type === 'Charger').map(part => part.row));
+  const pair = pairNote && packageBatteries.length === 1 && packageChargers.length === 1;
+  const batteries = distinctComponents(ctx.batteries, packageBatteries);
   const minimums = new Map(batteries.map(row => [row, tools.runtimeRange(ctx, row).min ?? Infinity]));
   batteries.sort((a, b) => minimums.get(a) - minimums.get(b) || componentName(a).localeCompare(componentName(b)));
-  const chargers = distinctComponents(ctx.chargers, parts.filter(part => part.type === 'Charger').map(part => part.row));
+  const chargers = distinctComponents(ctx.chargers, packageChargers);
   if (!batteries.length && !chargers.length) return '';
-  const isIncluded = row => included.has(key(row.SKU));
   const runtime = row => tools.runtimeText(ctx, row).replace(/ min$/, '') || '—';
   const assumptions = new Set();
   const cost = row => {
@@ -140,20 +142,23 @@
 
   const chargerHeaders = chargers.map(row => '<th scope="col">' +
    esc(componentName(row)) + '<small>' + money(Kit.current(row)) + '</small></th>').join('');
-  const rows = batteries.map(row => '<tr' + (isIncluded(row) ? ' class="included"' : '') + '><th scope="row">' +
+  const rows = batteries.map(row => '<tr><th scope="row">' +
    esc(componentName(row)) + '</th><td>' + runtime(row) + '</td>' +
-   chargers.map(charger => '<td' + (isIncluded(charger) ? ' class="included"' : '') +
-    '>' + (tools.chargeTime(row, charger)?.b || '—') + '</td>').join('') + '<td>' + cost(row) +
+   chargers.map(charger => {
+    const match = pair && key(row.SKU) === key(packageBatteries[0].SKU) && key(charger.SKU) === key(packageChargers[0].SKU);
+    const time = tools.chargeTime(row, charger)?.b || '—';
+    return match ? '<td class="battery-charge-pair">' + time + '<sup>*</sup></td>' : '<td>' + time + '</td>';
+   }).join('') + '<td>' + cost(row) +
    '</td><td class="battery-price">' + money(Kit.current(row)) + '</td></tr>').join('');
   const note = assumptions.size === 1 ? ' Cost to charge uses ' + [...assumptions][0] + '.' :
    assumptions.size > 1 ? ' Charging costs use the catalog electricity rate and efficiency for each battery.' : '';
-  const hasShading = batteries.some(isIncluded) || chargers.some(isIncluded);
   const density = batteries.length > 10 || chargers.length > 5 ? ' options-compact' : '';
   return '<section class="options' + density + '"><h2>Battery &amp; charger options</h2>' +
-   '<p>Estimated run and full-charge times in minutes.' + (hasShading ? ' Gray shows the package components.' : '') + '</p>' +
+   '<p>Estimated run and full-charge times in minutes.</p>' +
    '<div class="table-wrap"><table><thead><tr><th scope="col">Battery</th><th scope="col">Run time<small>per battery</small></th>' +
    chargerHeaders + '<th scope="col">Cost to<small>charge</small></th><th scope="col">Price</th></tr></thead><tbody>' +
-   rows + '</tbody></table></div><p class="notes">Prices and charging costs are per item. — = no published figure.' +
+   rows + '</tbody></table></div><p class="notes">' + (pair ? '* ' + esc(pairNote) + ' ' : '') +
+   'Prices and charging costs are per item. — = no published figure.' +
    (note ? ' ' + esc(note) : '') + '</p></section>';
  }
 
@@ -205,7 +210,7 @@
    (specs.length ? '<p>' + esc(specs.join(' / ')) + '</p>' : '') +
    '<p>SKU ' + esc(identity.SKU) + '</p></div>' + (image ? '<img alt="' + esc(label) + '" src="' + esc(image) + '">' : '') +
    '</section><div class="price-grid">' + standalone + secondary + '</div>' +
-   optionsMarkup(configured.ctx, configured.parts) +
+   optionsMarkup(configured.ctx, configured.parts, configured.pairNote) +
    '<footer><span>Prices before tax</span><span>westendpower.com</span></footer>';
  }
 

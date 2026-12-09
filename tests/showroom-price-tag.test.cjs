@@ -40,7 +40,7 @@ async function render(sku, selected, files, brand = 'STIHL', offers = {}) {
  return ready;
 }
 
-test('BRA 280 uses the published two-battery kit and shades its exact parts', async () => {
+test('BRA 280 uses the published two-battery kit and marks its exact battery and charger pair', async () => {
  const tables = ['products', 'packages', 'batteries', 'chargers', 'compatibility-runtime'];
  const files = Object.fromEntries(tables.map(name => [name + '.csv', readFileSync('brands/stihl/data/' + name + '.csv', 'utf8')]));
  const html = await render('BA11 011 5921 US', 'BA110115951US', files);
@@ -49,10 +49,12 @@ test('BRA 280 uses the published two-battery kit and shades its exact parts', as
  assert.match(html, /2 × AP 300 S · 1 × AL301/);
  assert.match(html, /<th scope="col">Battery<\/th><th scope="col">Run time<small>per battery<\/small><\/th>[^]*?AL301<small>[^]*?AL501<small>[^]*?AL301-4<small>[^]*?AL1602<small>[^]*?Cost to<small>charge<\/small><\/th><th scope="col">Price/);
  assert.doesNotMatch(html.match(/<thead>[^]*?<\/thead>/)[0], /class="included"|Charg(?:e|er) #/);
- assert.match(html, /<tr class="included"><th scope="row">AP 300 S<\/th><td>10–25<\/td><td class="included">80<\/td>[^]*?\$0\.12/);
+ assert.match(html, /<tr><th scope="row">AP 300 S<\/th><td>10–25<\/td><td class="battery-charge-pair">80<sup>\*<\/sup><\/td>[^]*?\$0\.12/);
  const rows = [...html.matchAll(/<th scope="row">[^<]+<\/th><td>(\d+)/g)].map(match => Number(match[1]));
- assert.deepEqual(rows, [7, 8, 10, 10, 11, 13, 13]);
- assert.doesNotMatch(html, /IN PACKAGE/);
+ assert.deepEqual(rows, [7, 8, 10, 10, 11, 13, 13, 13]);
+ assert.equal((html.match(/class="battery-charge-pair"/g)||[]).length, 1);
+ assert.match(html, /class="notes">\* Included battery and charger\./);
+ assert.doesNotMatch(html, /class="included"|Gray shows|IN PACKAGE/);
 });
 
 test('no-kit tools use the latest recommendation and quantity, even after slot 10', async () => {
@@ -65,15 +67,19 @@ test('no-kit tools use the latest recommendation and quantity, even after slot 1
  const html = await render('TOOL', 'TOOL', files);
  assert.match(html, /Package<\/h2><div class="price-values"><strong>\$550\.00/);
  assert.match(html, /2 × AP 300\.0 P · 1 × AL301/);
- assert.match(html, /13–33<\/td><td class="included">90<\/td><td>\$0\.12/);
+ assert.match(html, /13–33<\/td><td class="battery-charge-pair">90<sup>\*<\/sup><\/td><td>\$0\.12/);
  assert.doesNotMatch(html, /Old Battery/);
+ assert.match(html, /class="notes">\* Recommended battery and charger\./);
+ assert.equal((html.match(/class="battery-charge-pair"/g)||[]).length, 1);
 
  files['batteries.csv'] = 'SKU,BatteryID,Model,MSRP,Wh,Active,SalePrice\nB,AP300P,AP 300.0 P,100,300,T,90';
  const sale = await render('TOOL', 'TOOL', files);
  assert.match(sale, /<h2>Package<\/h2><div class="price-values on-sale"><strong>\$530\.00<\/strong><span class="price-msrp">MSRP <del>\$550\.00<\/del>/);
 
  files['chargers.csv'] = 'SKU,ChargerID,MSRP,Active\nC,AL501,50,T';
- assert.match(await render('TOOL', 'TOOL', files), /Package<\/h2><div class="price-values"><strong>Confirm price/);
+ const incomplete = await render('TOOL', 'TOOL', files);
+ assert.match(incomplete, /Package<\/h2><div class="price-values"><strong>Confirm price/);
+ assert.doesNotMatch(incomplete, /class="battery-charge-pair"|\* Recommended battery and charger/);
 });
 
 test('direct tag links for diesel stay outside the showroom rollout', async () => {
