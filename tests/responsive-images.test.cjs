@@ -20,11 +20,12 @@ test('a failed responsive copy falls back to the original once',()=>{
  listeners.error({target:img});assert.equal(img.src,'original.jpg');assert.deepEqual(removed,['srcset','sizes']);assert.equal(img.dataset.wepOriginalImage,undefined);
  listeners.error({target:img});assert.equal(removed.length,2);
 });
-test('all shopping headers reserve the embedded logo aspect ratio and load responsive support before cards',()=>{
+test('all shopping headers reserve the shared logo aspect ratio and load responsive support before cards',()=>{
  for(const file of ['marketplace.html','shop-by-product.html','shop-by-brand.html']){
   const html=fs.readFileSync(file,'utf8'),tag=html.match(/<img[^>]+id="market-dealer-logo"[^>]*>/)[0];
   assert.match(tag,/width="200"/);assert.match(tag,/height="61"/);
-  const png=Buffer.from(tag.match(/src="data:image\/png;base64,([^"]+)"/)[1],'base64');assert.equal(png.readUInt32BE(16),200);assert.equal(png.readUInt32BE(20),61);
+  assert.match(tag,/src="images\/West-End-Logo\.png"/);
+  const png=fs.readFileSync('images/West-End-Logo.png');assert.equal(png.readUInt32BE(16),200);assert.equal(png.readUInt32BE(20),61);
   assert.ok(html.indexOf('universal/responsive-images.js')<html.indexOf('universal/marketplace-card.js'));
  }
 });

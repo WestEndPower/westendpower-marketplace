@@ -2411,8 +2411,14 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       truthy(p.Active)&&clean(p.BrandID||p.BrandName).toLowerCase()===brand.toLowerCase()&&clean(p.Category)===category
     );
     link.hidden=!hasActive;
-    if(hasActive)link.href='equipment.html?'+new URLSearchParams({brand,category}).toString();
-    else link.removeAttribute('href');
+    if(hasActive){
+      const fallback='equipment.html?'+new URLSearchParams({brand,category}).toString();
+      link.setAttribute('href',fallback);
+      if(!window.WEPGeneratedCatalog)window.WEPPublishedCategoryLinks?.enhanceResult(link,brand,category,fallback);
+    }else link.removeAttribute('href');
+    const profile=(window.WESTEND_BRANDS||{})[brand];
+    const name=brand==='HONDA'?'Honda':profile?.name||brand;
+    window.WEPShoppingPageContext?.update(category,name);
   }
 
 
@@ -2959,8 +2965,6 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
   function applyDealer(settings){
     const name=clean(settings.DealerName)||clean(settings.DefaultSEOName)||'Equipment Dealer';
     $('#market-dealer-name').textContent=name;
-    const logo=clean(settings.DealerLogoURL);
-    // The approved header embeds the dealer logo for reliable display.
     if(!window.WEPGeneratedCatalog)document.title=(clean(settings.DefaultSEOName)||name)+' | Shop Equipment';
     const meta=$('meta[name="description"]');
     if(meta&&!window.WEPGeneratedCatalog) meta.content='Shop and compare equipment by category, brand, power source, availability and specifications at '+name+'.';
