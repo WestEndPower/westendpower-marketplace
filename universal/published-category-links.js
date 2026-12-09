@@ -17,7 +17,9 @@
             if (!page.category || categories.has(page.category)) continue;
             let url;
             try { url = new URL(page.url); } catch { continue; }
-            if (url.origin === pagesOrigin && /^\/pages\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.pathname) && !url.username && !url.password && !url.search && !url.hash) {
+            const saved = /^\/pages\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(url.pathname);
+            const catalog = '/pages/catalog/' + encodeURIComponent(brand.id) + '/' + encodeURIComponent(page.category);
+            if (url.origin === pagesOrigin && (saved || url.pathname === catalog) && !url.username && !url.password && !url.search && !url.hash) {
               categories.set(page.category, url.href);
             }
           }
@@ -52,5 +54,12 @@
     });
   }
 
-  window.WEPPublishedCategoryLinks = {enhance};
+  function enhanceResult(link, brand, category, fallback) {
+    return loadPages().then(brands => {
+      const destination = brands.get(brand)?.get(category);
+      if (destination && link.getAttribute('href') === fallback) link.href = destination;
+    });
+  }
+
+  window.WEPPublishedCategoryLinks = {enhance, enhanceResult};
 })();
