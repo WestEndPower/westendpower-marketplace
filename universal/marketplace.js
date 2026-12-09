@@ -3130,6 +3130,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         loadMarketplaceLocations()
       ]);
       let [products,batteries,chargers,compatibility,financePrograms,settingsRows]=catalog;
+      products=window.WEPCompactFilters.applyWorkbookSpecButtons(products);
       if(window.WEPGeneratedCatalog)products=window.WEPGeneratedCatalog.products(products);
       DATA.products=products;
       if(['zero','group','1','current'].includes(new URLSearchParams(location.search).get('promo')))await ensurePromotionPrograms();

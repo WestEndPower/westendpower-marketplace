@@ -225,3 +225,44 @@ test('Dealer Specials use the normal equipment price boxes and open the exact of
   for(const link of [tag,buy])assert.equal(link.searchParams.get(unit?'unit':'stockChoice'),unit?'exact-unit':'orderable');
  }
 });
+
+test('workbook B slots create spec buttons and filter products by the paired values',()=>{
+ const {api,listeners}=compact();
+ const source=[
+  {SKU:'76411',Category:'Mowers',B1:'Engine',B2:'Transmission',SpecLabel1:'Engine',SpecValue1:'Kawasaki',SpecLabel3:'Transmission',SpecValue3:'HG-ZT2800'},
+  {SKU:'OTHER',Category:'Mowers',B10:' engine ',SpecLabel5:'ENGINE',SpecValue5:'Kohler'},
+  {SKU:'UNCONFIGURED',Category:'Mowers',B1:'No Such Spec',SpecLabel1:'Engine',SpecValue1:'Kawasaki'},
+  {SKU:'TRACKED',Category:'Snow Blowers','B2-Engine':'Honda'},
+  {SKU:'WHEELED',Category:'Snow Blowers',B1:'Engine',SpecLabel2:'Engine',SpecValue2:'Honda'}
+ ];
+ const rows=api.applyWorkbookSpecButtons(source);
+ assert.equal(rows[0]['B11-Engine'],'Kawasaki');
+ assert.equal(rows[1]['B11-Engine'],'Kohler');
+ assert.equal(rows[0]['B11-Transmission'],'HG-ZT2800');
+ assert.equal(rows[2],source[2]);
+ assert.equal(rows[3],source[3]);
+ assert.equal(rows[4]['B2-Engine'],'Honda');
+ assert.equal(source[0]['B11-Engine'],undefined);
+
+ const state={category:'Mowers',specFilters:new Map(),packageComponents:new Set()};
+ const host={innerHTML:'',contains:()=>true};
+ const matches=(row,options={})=>row.Category===state.category&&
+  (options.ignoreSpecifications||[...state.specFilters].every(([field,values])=>field===options.ignoreField||values.has(row[field])));
+ const context={rows,state,categoryLayout:true,hosts:[host],matches,changed:()=>api.render(context),
+  specGroups:[{field:'B11-Engine',label:'Engine'},{field:'B11-Transmission',label:'Transmission'}]};
+ const click=dataset=>listeners.click({target:{closest:selector=>{
+  if(selector==='[data-compact-group]'&&dataset.compactGroup)return {dataset};
+  if(selector==='[data-compact-choice]'&&dataset.compactChoice)return {dataset};
+  return null;
+ }},preventDefault(){}});
+ api.render(context);
+ assert.match(host.innerHTML,/>Engine<\/button>/);
+ assert.match(host.innerHTML,/>Transmission<\/button>/);
+ click({compactGroup:'spec:B11-Engine'});
+ assert.match(host.innerHTML,/>Kawasaki<\/button>/);
+ assert.match(host.innerHTML,/>Kohler<\/button>/);
+ click({compactChoice:'spec:B11-Engine',value:'Kawasaki'});
+ assert.deepEqual(Array.from(rows.filter(row=>matches(row)),row=>row.SKU),['76411']);
+ click({compactChoice:'spec:B11-Engine',value:''});
+ assert.equal(state.specFilters.size,0);
+});

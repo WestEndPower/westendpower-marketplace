@@ -15,6 +15,49 @@
   });
   return values.sort((a,b)=>((ranks.get(a)??Infinity)-(ranks.get(b)??Infinity))||((positions.get(a)??Infinity)-(positions.get(b)??Infinity))||collator.compare(a,b));
  }
+ function applyWorkbookSpecButtons(rows){
+  const headerPattern=/^B(?:10|[1-9])-(.+)$/i;
+  const fields=new Map();
+  const slots=Array.from({length:10},(_,index)=>'B'+(index+1));
+  if(!rows.some(row=>slots.some(slot=>clean(row[slot]))))return rows;
+  const labelKey=label=>clean(label).replace(/\s+/g,' ').toLowerCase();
+  const fieldKey=(row,label)=>JSON.stringify([clean(row.Category),labelKey(label)]);
+
+  // Use existing named workbook filters in the same category when available.
+  for(const row of rows){
+   for(const header of Object.keys(row)){
+    const match=header.match(headerPattern);
+    if(!match||!clean(row[header]))continue;
+    const key=fieldKey(row,match[1]);
+    if(!fields.has(key))fields.set(key,header);
+   }
+  }
+
+  return rows.map(row=>{
+   const labels=slots.map(slot=>labelKey(row[slot])).filter(Boolean);
+   if(!labels.length)return row;
+
+   const values=new Map();
+   for(let i=1;i<=10;i++){
+    const label=clean(row['SpecLabel'+i]),value=clean(row['SpecValue'+i]);
+    const key=labelKey(label);
+    if(key&&value&&!values.has(key))values.set(key,{label,value});
+   }
+   let product=row;
+   for(const key of new Set(labels)){
+    const spec=values.get(key);
+    if(!spec)continue;
+    const id=fieldKey(row,key);
+    // A stable filter identifier lets the same label appear in any B slot.
+    if(!fields.has(id))fields.set(id,'B11-'+spec.label);
+    const field=fields.get(id);
+    if(clean(product[field]))continue;
+    if(product===row)product={...row};
+    product[field]=spec.value;
+   }
+   return product;
+  });
+ }
  function deckValue(row){
   if(clean(row.CuttingWidth))return clean(row.CuttingWidth);
   for(const [field,value] of Object.entries(row))if(/^[BF]\d+-(?:cutting width|deck size|deck width|mower deck)$/i.test(field)&&clean(value))return clean(value);
@@ -146,5 +189,5 @@
   const value=choice.dataset.value||'',key=selected[2];current.state[key]=current.state[key]===value?'':value;
   current.changed();
  });
- window.WEPCompactFilters={render,markup,deckValue,reset(){open='';}};
+ window.WEPCompactFilters={render,markup,deckValue,applyWorkbookSpecButtons,reset(){open='';}};
 })();
