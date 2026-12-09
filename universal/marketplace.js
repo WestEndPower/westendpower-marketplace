@@ -1450,15 +1450,17 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const categoryHost=$('#market-categories');
     const widthHost=$('#market-width');
 
+    const extraFilters=$('#market-standard-filters');
     const compactFilters=state.shopMode==='equipment' && (window.WEPGeneratedCatalog || state.category) && window.WEPCompactFilters;
     $('#market-refine')?.classList.toggle('wep-compact-active',!!compactFilters);
     if(compactFilters){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
-      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),promotionControl:groupPromotionControl(),specGroups:marketplaceSpecGroups(),packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
-        hosts:[context,$('#market-mobile-context')],changed(){renderTopFilters();renderSidebar();filterFamilies();}});
+      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),promotionControl:groupPromotionControl(),specGroups:state.category?marketplaceFilterHeaders('B'):[],packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
+        hosts:[context,$('#market-mobile-context')],extraHost:extraFilters,changed(){renderTopFilters();renderSidebar();filterFamilies();}});
       widthHost.hidden=true;widthHost.innerHTML='';renderComponentNavigation();return;
     }
+    if(extraFilters)extraFilters.closest('details').hidden=true;
 
     if(state.shopMode!=='equipment'){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;

@@ -123,10 +123,11 @@ function builderCompact(){
  const {api,listeners}=compact(),state={category:'Blowers',subcategory:'Backpack',seriesFilter:'',modelFilter:'',power:'',use:'',deck:'',specFilters:new Map(),packageComponents:new Set(),promoOnly:false},host={innerHTML:'',contains:()=>true};
  const rows=[{Category:'Blowers',SubCategory:'Backpack',Series:'BR',Model:'BR600',PowerType:'Gas',SortOrder:'5','B1-Engine':'2-MIX','P1-Kit':'T'},{Category:'Blowers',SubCategory:'Backpack',Series:'BR',Model:'BR800',PowerType:'Gas',SortOrder:'6','B1-Engine':'4-MIX'},{Category:'Blowers',SubCategory:'Backpack',Series:'AP',Model:'BGA300',PowerType:'Battery',SortOrder:'2','B1-Engine':'Electric'}];
  const matches=(r,o)=>[['category','Category','ignoreCategory'],['subcategory','SubCategory','ignoreSubcategory'],['seriesFilter','Series','ignoreSeries'],['modelFilter','Model','ignoreModel'],['power','PowerType','ignorePower'],['use','Use','ignoreUse']].every(([key,field,ignore])=>o[ignore]||!state[key]||r[field]===state[key])&&[...state.specFilters].every(([field,values])=>o.ignoreSpecifications||o.ignoreField===field||values.has(r[field]))&&(o.ignorePackage||[...state.packageComponents].every(field=>r[field]==='T'));
- const context={generated:true,rows,state,hosts:[host],matches,specGroups:[{field:'B1-Engine',label:'Engine'}],packageGroups:[{field:'P1-Kit',label:'Kit'}],promoAvailable:true,changed(){api.render(context);}};
+ const details={hidden:true},extraHost={innerHTML:'',contains:()=>true,closest:()=>details};
+ const context={generated:true,rows,state,hosts:[host],extraHost,matches,specGroups:[{field:'B1-Engine',label:'Engine'}],packageGroups:[{field:'P1-Kit',label:'Kit'}],promoAvailable:true,changed(){api.render(context);}};
  api.render(context);
  const click=dataset=>listeners.click({target:{closest:s=>s==='[data-compact-group]'&&dataset.compactGroup?{dataset}:s==='[data-compact-choice]'&&dataset.compactChoice?{dataset}:s==='[data-compact-action]'&&dataset.compactAction?{dataset}:null},preventDefault(){}});
- return {api,state,host,context,click};
+ return {api,state,host,context,click,extraHost,details};
 }
 test('builder subcategories open their power choices without a top-level Power Type button',()=>{
  const b=builderCompact();assert.match(b.host.innerHTML,/data-compact-choice="subcategory" data-value="Backpack"/);assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:model|subcategory)"/);
@@ -154,29 +155,63 @@ test('builder controls retain incompatible selected values for clearing, without
 });
 
 
-test('category pages replace Type and Model controls with direct subcategories on both entry paths',()=>{
+test('category pages show subcategories first and only their workbook spec buttons second',()=>{
  const b=builderCompact();b.context.categoryLayout=true;b.context.componentControls='<div class="wep-component-nav">Batteries &amp; Chargers</div>';b.state.subcategory='';
- b.context.rows.push({Category:'Blowers',SubCategory:'Handheld',Series:'AK',Model:'BGA60',PowerType:'Battery',SortOrder:'1'},{Category:'Blowers',SubCategory:'Walk-Behind',Series:'Force',Model:'F602X',PowerType:'Gas',SortOrder:'8'},{Category:'Trimmers',SubCategory:'Other type',Series:'FS',Model:'FS1',PowerType:'Gas'});
+ b.context.rows.push({Category:'Blowers',SubCategory:'Handheld',Series:'AK',Model:'BGA60',PowerType:'Battery',SortOrder:'1','B2-Speed':'160 mph'},{Category:'Blowers',SubCategory:'Walk-Behind',Series:'Force',Model:'F602X',PowerType:'Gas',SortOrder:'8'},{Category:'Trimmers',SubCategory:'Other type',Series:'FS',Model:'FS1',PowerType:'Gas'});
+ b.context.specGroups.push({field:'B2-Speed',label:'Speed'});
  const match=b.context.matches;b.context.matches=(r,o)=>r.Category==='Blowers'&&match(r,o);
  b.api.render(b.context);const generated=b.host.innerHTML;
- assert.match(generated,/data-compact-choice="subcategory" data-value="Handheld"/);assert.match(generated,/data-value="Backpack"/);assert.match(generated,/data-value="Walk-Behind"/);assert.doesNotMatch(generated,/Other type|data-compact-group="subcategory"|data-compact-group="model"/);
+ assert.match(generated,/data-compact-choice="subcategory" data-value="Handheld"/);
+ assert.match(generated,/data-value="Backpack"/);
+ assert.match(generated,/data-value="Walk-Behind"/);
+ assert.doesNotMatch(generated,/Other type|aria-label="Specifications"|data-compact-group="(?:subcategory|model|power)"/);
  b.context.generated=false;b.api.render(b.context);assert.equal(b.host.innerHTML,generated);
- b.click({compactChoice:'subcategory',value:'Handheld'});assert.equal(b.state.subcategory,'Handheld');
- b.click({compactGroup:'series'});assert.match(b.host.innerHTML,/data-compact-choice="series" data-value="AK"/);assert.doesNotMatch(b.host.innerHTML,/data-compact-choice="series" data-value="BR"/);
- b.click({compactChoice:'series',value:'AK'});b.click({compactChoice:'subcategory',value:'Handheld'});assert.equal(b.state.subcategory,'Handheld');assert.equal(b.state.seriesFilter,'AK');assert.match(b.host.innerHTML,/Power Type options/);assert.doesNotMatch(b.host.innerHTML,/Series options/);assert.match(b.host.innerHTML,/Batteries &amp; Chargers/);
- b.click({compactAction:'models'});assert.equal(b.state.subcategory,'');assert.equal(b.state.seriesFilter,'');
+
+ b.click({compactChoice:'subcategory',value:'Backpack'});
+ assert.match(b.host.innerHTML,/aria-label="Specifications".*data-compact-group="spec:B1-Engine"/);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="spec:B2-Speed"/);
+ b.click({compactGroup:'spec:B1-Engine'});
+ b.click({compactChoice:'spec:B1-Engine',value:'2-MIX'});
+ assert.deepEqual([...b.state.specFilters.get('B1-Engine')],['2-MIX']);
+ b.click({compactChoice:'subcategory',value:'Backpack'});
+ assert.equal(b.state.specFilters.size,1);
+
+ b.click({compactChoice:'subcategory',value:'Handheld'});
+ assert.equal(b.state.subcategory,'Handheld');
+ assert.equal(b.state.specFilters.size,0);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="spec:B1-Engine"|Engine options/);
+ b.click({compactGroup:'spec:B2-Speed'});
+ assert.match(b.host.innerHTML,/data-compact-choice="spec:B2-Speed" data-value="160 mph"/);
+
+ b.click({compactGroup:'series'});
+ assert.match(b.extraHost.innerHTML,/data-compact-choice="series" data-value="AK"/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-choice="series" data-value="BR"/);
+ assert.doesNotMatch(b.host.innerHTML,/Series options/);
+ b.click({compactChoice:'series',value:'AK'});
+ b.click({compactAction:'models'});
+ assert.equal(b.state.subcategory,'');assert.equal(b.state.seriesFilter,'');
+ assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"/);
 });
 
-test('mower categories use the same category format while retaining applicable Use and Deck filters',()=>{
+test('mower categories keep Use, Deck Size, Power Type and Series in More filters',()=>{
  const b=builderCompact();b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
  b.context.componentControls='<span>Batteries &amp; Chargers</span>';
  b.context.rows.splice(0,b.context.rows.length,{Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42'},{Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'});
- b.api.render(b.context);for(const label of ['All Models','Zero-Turns','Walk-Behind','Use','Series','Deck Size','Batteries &amp; Chargers','Promotions'])assert.ok(b.host.innerHTML.includes(label),label);
- assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:subcategory|model)"/);
- assert.doesNotMatch(b.host.innerHTML,/data-compact-group="power"/);
- assert.ok(b.host.innerHTML.indexOf('Batteries &amp; Chargers')<b.host.innerHTML.indexOf('>Promotions<'));
- b.click({compactChoice:'subcategory',value:'Zero-Turns'});assert.equal(b.state.subcategory,'Zero-Turns');
- b.click({compactGroup:'use'});assert.match(b.host.innerHTML,/Residential/);b.click({compactChoice:'use',value:'Commercial'});assert.equal(b.state.use,'Commercial');
+ b.api.render(b.context);
+ for(const label of ['All Models','Zero-Turns','Walk-Behind','Batteries &amp; Chargers','Promotions'])assert.ok(b.host.innerHTML.includes(label),label);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:series|use|deck|power)"/);
+ for(const label of ['Use','Series','Deck Size','Power Type'])assert.ok(b.extraHost.innerHTML.includes(label),label);
+ assert.equal(b.details.hidden,false);
+ b.click({compactChoice:'subcategory',value:'Zero-Turns'});
+ b.click({compactGroup:'use'});
+ assert.match(b.extraHost.innerHTML,/Residential/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/Commercial/);
+ b.click({compactChoice:'use',value:'Residential'});
+ b.click({compactChoice:'subcategory',value:'Walk-Behind'});
+ assert.equal(b.state.use,'');
+ b.click({compactGroup:'deck'});
+ assert.match(b.extraHost.innerHTML,/data-value="30"/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/data-value="42"/);
 });
 
 test('battery systems have a Battery Series heading while equipment series keep Series',()=>{
