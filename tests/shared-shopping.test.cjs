@@ -390,19 +390,3 @@ test('category power buttons use the current brand and subcategory and keep the 
  b.state.brand='TORO';b.api.render(b.context);
  assert.doesNotMatch(b.host.innerHTML,/aria-label="Power Type"/);
 });
-
-test('Shop by Product category index opens Series and component shopping under one heading',()=>{
- const b=builderCompact();
- b.context.generated=false;
- b.context.categoryHome=true;
- b.state.category='';b.state.subcategory='';
- b.context.componentChoices='<button data-shop-mode="batteries">Batteries</button><button data-shop-mode="chargers">Chargers</button>';
- b.api.render(b.context);
- assert.match(b.host.innerHTML,/Series, Batteries &amp; Chargers/);
- assert.doesNotMatch(b.host.innerHTML,/data-shop-mode=/);
- b.click({compactGroup:'series'});
- assert.match(b.host.innerHTML,/data-compact-choice="series" data-value="AP".*data-value="BR".*data-shop-mode="batteries".*data-shop-mode="chargers"/);
- b.click({compactChoice:'series',value:'AP'});
- assert.equal(b.state.seriesFilter,'AP');
- assert.match(b.host.innerHTML,/data-value="AP" aria-pressed="true"/);
-});

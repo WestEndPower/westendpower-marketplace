@@ -22,8 +22,6 @@
 #market-app #market-standard-filters .wep-filter-options{justify-content:flex-start}
 
 #market-app .wep-category-toolbar{justify-content:space-between}
-#market-app .wep-category-toolbar>.wep-category-subcategories,
-#market-app .wep-category-series{justify-content:flex-start}
+#market-app .wep-category-toolbar>.wep-category-subcategories{justify-content:flex-start}
 #market-app .wep-category-toolbar>.wep-category-power{justify-content:flex-end;margin-inline-start:auto}
 #market-app .wep-category-toolbar>div{max-width:100%}
-#market-app #market-category-series{margin-bottom:12px}
