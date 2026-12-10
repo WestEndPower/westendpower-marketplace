@@ -126,7 +126,7 @@ function builderCompact(){
  const details={hidden:true},extraHost={innerHTML:'',contains:()=>true,closest:()=>details};
  const context={generated:true,rows,state,hosts:[host],extraHost,matches,specGroups:[{field:'B1-Engine',label:'Engine'}],packageGroups:[{field:'P1-Kit',label:'Kit'}],promoAvailable:true,changed(){api.render(context);}};
  api.render(context);
- const click=dataset=>listeners.click({target:{closest:s=>s==='[data-compact-group]'&&dataset.compactGroup?{dataset}:s==='[data-compact-choice]'&&dataset.compactChoice?{dataset}:s==='[data-compact-action]'&&dataset.compactAction?{dataset}:null},preventDefault(){}});
+ const click=dataset=>listeners.click({target:{closest:s=>s==='[data-compact-group]'&&dataset.compactGroup?{dataset}:s==='[data-compact-choice]'&&dataset.compactChoice?{dataset}:s==='[data-compact-action]'&&dataset.compactAction?{dataset}:s==='[data-compact-remove]'&&dataset.compactRemove?{dataset}:null},preventDefault(){}});
  return {api,state,host,context,click,extraHost,details};
 }
 test('builder subcategories open their power choices without a top-level Power Type button',()=>{
@@ -205,7 +205,7 @@ test('mower categories keep Use and Deck Size in More filters beside the new cat
  b.context.componentChoices='<button data-shop-mode="batteries">Batteries</button>';
  b.context.rows.splice(0,b.context.rows.length,{Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42'},{Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'});
  b.api.render(b.context);
- for(const label of ['All Models','Zero-Turns','Walk-Behind','Series, Batteries &amp; Chargers','Promotions'])assert.ok(b.host.innerHTML.includes(label),label);
+ for(const label of ['Clear','Zero-Turns','Walk-Behind','Series, Batteries &amp; Chargers','Promotions'])assert.ok(b.host.innerHTML.includes(label),label);
  assert.match(b.host.innerHTML,/data-compact-group="series"/);
  assert.match(b.host.innerHTML,/aria-label="Power Type"><button[^>]+data-value="Gas"/);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:use|deck|power)"/);
@@ -332,10 +332,11 @@ test('P slots create direct feature filters for the selected subcategory and bra
  b.context.matches=(row,options)=>row.BrandID===b.state.brand&&row.Category===b.state.category&&
   match(row,options)&&(options.ignorePackage||[...b.state.packageComponents].every(field=>row[field]==='T'));
  b.api.render(b.context);
- assert.match(b.host.innerHTML,/aria-label="Specifications"/);
+ assert.match(b.host.innerHTML,/aria-label="Factory Installed"/);
  assert.equal((b.host.innerHTML.match(/>Lights<\/button>/g)||[]).length,1);
  assert.match(b.host.innerHTML,/>Hand Warmers<\/button>/);
- assert.doesNotMatch(b.host.innerHTML,/>Light Bar<\/button>|>Cab<\/button>|>Loader<\/button>/);
+ assert.doesNotMatch(b.host.innerHTML,/>Light Bar<\/button>|>Cab<\/button>/);
+ assert.match(b.host.innerHTML,/>Loader<\/button>/);
  assert.equal(b.context.rows[0]['P1-Loader'],'T');
 
  b.click({compactChoice:'feature',value:'P0-Lights'});
@@ -343,11 +344,9 @@ test('P slots create direct feature filters for the selected subcategory and bra
  assert.deepEqual(Array.from(b.context.rows.filter(row=>b.context.matches(row,{})),row=>row.SKU),['A','B']);
  b.click({compactChoice:'feature',value:'P0-Hand Warmers'});
  assert.deepEqual(Array.from(b.context.rows.filter(row=>b.context.matches(row,{})),row=>row.SKU),['A']);
- b.click({compactGroup:'packages'});
- assert.match(b.extraHost.innerHTML,/>Loader<\/button>/);
- b.click({compactChoice:'packages',value:'P1-Loader'});
+ b.click({compactChoice:'feature',value:'P0-Loader'});
  assert.equal(b.state.packageComponents.size,3);
- b.click({compactChoice:'packages',value:''});
+ b.click({compactChoice:'feature',value:'P0-Loader'});
  assert.deepEqual([...b.state.packageComponents],['P0-Lights','P0-Hand Warmers']);
 
  b.click({compactChoice:'feature',value:'P0-Lights'});
@@ -389,4 +388,46 @@ test('category power buttons use the current brand and subcategory and keep the 
  assert.match(b.host.innerHTML,/data-compact-choice="power" data-value="Gas"/);
  b.state.brand='TORO';b.api.render(b.context);
  assert.doesNotMatch(b.host.innerHTML,/aria-label="Power Type"/);
+});
+
+test('category filters place factory options, specs, and spec choices in order and clear the current selections',()=>{
+ const b=builderCompact();
+ b.context.generated=false;
+ b.context.categoryLayout=true;
+ b.context.keepBrand=true;
+ b.context.selectionHost={innerHTML:'',contains:()=>true};
+ Object.assign(b.state,{shopMode:'equipment',brand:new Set(['TORO']),availability:new Set(['Stocked']),buyOnline:true,promoOnly:true});
+ b.context.rows=b.api.applyWorkbookSpecButtons([{
+  Category:'Blowers',SubCategory:'Backpack',PowerType:'Gas',B1:'Clearing Width',
+  SpecLabel1:'Clearing Width',SpecValue1:'26"',P1:'Hand Warmers'
+ }]);
+ b.context.specGroups=[{field:'B11-Clearing Width',label:'Clearing Width'}];
+ b.context.changed=()=>{b.api.render(b.context);b.api.renderSelectedOptions(b.context.selectionHost,b.state);};
+ b.context.changed();
+ const layout=b.host.innerHTML;
+ assert.match(layout,/data-compact-action="clear".*aria-label="Factory Installed".*aria-label="Specifications".*aria-label="Power Type"/);
+ assert.doesNotMatch(layout,/Clearing Width options|All Models/);
+ assert.equal(b.context.selectionHost.hidden,true);
+ b.click({compactChoice:'power',value:'Gas'});
+ b.click({compactGroup:'spec:B11-Clearing Width'});
+ assert.match(b.host.innerHTML,/aria-label="Power Type".*aria-label="Clearing Width options"/);
+ b.click({compactChoice:'spec:B11-Clearing Width',value:'26"'});
+ b.click({compactChoice:'feature',value:'P0-Hand Warmers'});
+ assert.match(b.context.selectionHost.innerHTML,/Selected Options.*>Gas .*26&quot; .*Hand Warmers /);
+ assert.doesNotMatch(b.context.selectionHost.innerHTML,/Backpack|Blowers|product families/);
+
+ b.click({compactRemove:'B11-Clearing Width',value:'26"'});
+ assert.equal(b.state.specFilters.size,0);
+ assert.doesNotMatch(b.context.selectionHost.innerHTML,/26&quot;/);
+ b.click({compactAction:'clear'});
+ assert.equal(b.state.category,'Blowers');
+ assert.deepEqual([...b.state.brand],['TORO']);
+ assert.equal(b.state.power,'');
+ assert.equal(b.state.subcategory,'');
+ assert.equal(b.state.packageComponents.size,0);
+ assert.equal(b.state.availability.size,0);
+ assert.equal(b.state.buyOnline,false);
+ assert.equal(b.state.promoOnly,false);
+ assert.equal(b.context.selectionHost.hidden,true);
+ assert.doesNotMatch(b.host.innerHTML,/Clearing Width options/);
 });

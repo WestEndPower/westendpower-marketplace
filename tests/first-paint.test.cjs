@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 for(const file of ['universal/marketplace.js','shop-by-product.html','shop-by-brand.html']){
  const source=fs.readFileSync(file,'utf8');
  test(file+': render yields after six cards and cancels obsolete batches',()=>{
-  const code=source.slice(source.indexOf('  let cardRenderVersion=0;'),source.indexOf('  // Universal category view'));
+  const code=source.slice(source.indexOf('  let cardRenderVersion=0;'),source.indexOf('  function updateShoppingPageContext('));
   const timers=[],grid={children:[],setAttribute(){},set innerHTML(value){this.children=value?value.split(','):[]},insertAdjacentHTML(position,value){this.children.push(...value.split(','))}};
   const DATA={filtered:Array.from({length:20},(_,i)=>i+1)},ctx={DATA,$:()=>grid,syncGeneratedComparison(){},marketplaceHasSelection:()=>true,card:x=>x+',',fitPriceDescriptions(){},observeCardFinance(){},setTimeout:fn=>timers.push(fn),financeCardObserver:null};
   // Delimit rendered items without depending on card HTML structure.
