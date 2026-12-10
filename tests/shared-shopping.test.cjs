@@ -157,8 +157,11 @@ test('builder controls retain incompatible selected values for clearing, without
 
 test('category pages show subcategories first and only their workbook spec buttons second',()=>{
  const b=builderCompact();b.context.categoryLayout=true;b.context.componentControls='<div class="wep-component-nav">Batteries &amp; Chargers</div>';b.state.subcategory='';
- b.context.rows.push({Category:'Blowers',SubCategory:'Handheld',Series:'AK',Model:'BGA60',PowerType:'Battery',SortOrder:'1','B2-Speed':'160 mph'},{Category:'Blowers',SubCategory:'Walk-Behind',Series:'Force',Model:'F602X',PowerType:'Gas',SortOrder:'8'},{Category:'Trimmers',SubCategory:'Other type',Series:'FS',Model:'FS1',PowerType:'Gas'});
- b.context.specGroups.push({field:'B2-Speed',label:'Speed'});
+ b.context.rows.push({Category:'Blowers',SubCategory:'Handheld',Series:'AK',Model:'BGA60',PowerType:'Battery',SortOrder:'1','B11-Speed':'160 mph'},{Category:'Blowers',SubCategory:'Walk-Behind',Series:'Force',Model:'F602X',PowerType:'Gas',SortOrder:'8'},{Category:'Trimmers',SubCategory:'Other type',Series:'FS',Model:'FS1',PowerType:'Gas'});
+ b.context.specGroups[0]={field:'B11-Engine',label:'Engine'};
+ for(const row of b.context.rows.filter(row=>row['B1-Engine']))row['B11-Engine']=row['B1-Engine'];
+ b.context.rows.find(row=>row.SubCategory==='Walk-Behind')['B2-Drive']='Self-propelled';
+ b.context.specGroups.push({field:'B11-Speed',label:'Speed'},{field:'B2-Drive',label:'Drive'});
  const match=b.context.matches;b.context.matches=(r,o)=>r.Category==='Blowers'&&match(r,o);
  b.api.render(b.context);const generated=b.host.innerHTML;
  assert.match(generated,/data-compact-choice="subcategory" data-value="Handheld"/);
@@ -168,21 +171,24 @@ test('category pages show subcategories first and only their workbook spec butto
  b.context.generated=false;b.api.render(b.context);assert.equal(b.host.innerHTML,generated);
 
  b.click({compactChoice:'subcategory',value:'Backpack'});
- assert.match(b.host.innerHTML,/aria-label="Specifications".*data-compact-group="spec:B1-Engine"/);
- assert.doesNotMatch(b.host.innerHTML,/data-compact-group="spec:B2-Speed"/);
- b.click({compactGroup:'spec:B1-Engine'});
- b.click({compactChoice:'spec:B1-Engine',value:'2-MIX'});
- assert.deepEqual([...b.state.specFilters.get('B1-Engine')],['2-MIX']);
+ assert.match(b.host.innerHTML,/aria-label="Specifications".*data-compact-group="spec:B11-Engine"/);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="spec:B11-Speed"/);
+ b.click({compactGroup:'spec:B11-Engine'});
+ b.click({compactChoice:'spec:B11-Engine',value:'2-MIX'});
+ assert.deepEqual([...b.state.specFilters.get('B11-Engine')],['2-MIX']);
  b.click({compactChoice:'subcategory',value:'Backpack'});
  assert.equal(b.state.specFilters.size,1);
 
  b.click({compactChoice:'subcategory',value:'Handheld'});
  assert.equal(b.state.subcategory,'Handheld');
  assert.equal(b.state.specFilters.size,0);
- assert.doesNotMatch(b.host.innerHTML,/data-compact-group="spec:B1-Engine"|Engine options/);
- b.click({compactGroup:'spec:B2-Speed'});
- assert.match(b.host.innerHTML,/data-compact-choice="spec:B2-Speed" data-value="160 mph"/);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="spec:B11-Engine"|Engine options/);
+ b.click({compactGroup:'spec:B11-Speed'});
+ assert.match(b.host.innerHTML,/data-compact-choice="spec:B11-Speed" data-value="160 mph"/);
 
+ b.click({compactChoice:'subcategory',value:'Walk-Behind'});
+ assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"|spec:B2-Drive/);
+ b.click({compactChoice:'subcategory',value:'Handheld'});
  b.click({compactGroup:'series'});
  assert.match(b.extraHost.innerHTML,/data-compact-choice="series" data-value="AK"/);
  assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-choice="series" data-value="BR"/);
@@ -276,7 +282,8 @@ test('workbook B slots create spec buttons and filter products by the paired val
  assert.equal(rows[0]['B11-Transmission'],'HG-ZT2800');
  assert.equal(rows[2],source[2]);
  assert.equal(rows[3],source[3]);
- assert.equal(rows[4]['B2-Engine'],'Honda');
+ assert.equal(rows[4]['B11-Engine'],'Honda');
+ assert.equal(rows[4]['B2-Engine'],undefined);
  assert.equal(source[0]['B11-Engine'],undefined);
 
  const state={category:'Mowers',specFilters:new Map(),packageComponents:new Set()};

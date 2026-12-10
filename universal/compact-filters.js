@@ -15,23 +15,13 @@
   });
   return values.sort((a,b)=>((ranks.get(a)??Infinity)-(ranks.get(b)??Infinity))||((positions.get(a)??Infinity)-(positions.get(b)??Infinity))||collator.compare(a,b));
  }
+ const workbookSpecButtonPrefix='B11-';
  function applyWorkbookSpecButtons(rows){
-  const headerPattern=/^B(?:10|[1-9])-(.+)$/i;
   const fields=new Map();
   const slots=Array.from({length:10},(_,index)=>'B'+(index+1));
   if(!rows.some(row=>slots.some(slot=>clean(row[slot]))))return rows;
   const labelKey=label=>clean(label).replace(/\s+/g,' ').toLowerCase();
   const fieldKey=(row,label)=>JSON.stringify([clean(row.Category),labelKey(label)]);
-
-  // Use existing named workbook filters in the same category when available.
-  for(const row of rows){
-   for(const header of Object.keys(row)){
-    const match=header.match(headerPattern);
-    if(!match||!clean(row[header]))continue;
-    const key=fieldKey(row,match[1]);
-    if(!fields.has(key))fields.set(key,header);
-   }
-  }
 
   return rows.map(row=>{
    const labels=slots.map(slot=>labelKey(row[slot])).filter(Boolean);
@@ -49,7 +39,7 @@
     if(!spec)continue;
     const id=fieldKey(row,key);
     // A stable filter identifier lets the same label appear in any B slot.
-    if(!fields.has(id))fields.set(id,'B11-'+spec.label);
+    if(!fields.has(id))fields.set(id,workbookSpecButtonPrefix+spec.label);
     const field=fields.get(id);
     if(clean(product[field]))continue;
     if(product===row)product={...row};
@@ -75,7 +65,10 @@
   const {state}=context;
   const series=[...groups[0]];series[1]=seriesHeading(context);
   const list=[['category','Category','category','ignoreCategory',r=>clean(r.Category)],['subcategory','Subcategory','subcategory','ignoreSubcategory',r=>clean(r.SubCategory)],groups[3],series,groups[1],groups[2]];
-  for(const spec of context.specGroups||[])list.push(['spec:'+spec.field,spec.label,'','ignoreField',r=>clean(r[spec.field]),spec.field]);
+  for(const spec of context.specGroups||[]){
+   if(context.categoryLayout&&!spec.field.startsWith(workbookSpecButtonPrefix))continue;
+   list.push(['spec:'+spec.field,spec.label,'','ignoreField',r=>clean(r[spec.field]),spec.field]);
+  }
   if((context.packageGroups||[]).length||state.packageComponents?.size)list.push(['packages','Packages','','ignorePackage',null]);
   if(context.powerContext&&state.seriesOrEngine)list.push(['context',context.powerContext.label,'seriesOrEngine','ignoreContext',r=>clean(r[context.powerContext.field])]);
   if(renderMemo?.context===context)renderMemo.groups=list;
@@ -123,7 +116,7 @@
  function builderMarkup(context){
   const {state,categoryLayout}=context;
   const subcategories=subcategoryButtons(context);
-  const showSpecs=!categoryLayout||state.subcategory||!subcategories||(context.specGroups||[]).some(group=>state.specFilters?.get(group.field)?.size);
+  const showSpecs=!categoryLayout||state.subcategory||!subcategories||builderGroups(context).some(group=>group[5]&&state.specFilters?.get(group[5])?.size);
   const list=builderGroups(context).filter(group=>{
    if(group[0]==='subcategory'||(categoryLayout&&group[0]==='category')||(group[5]&&!showSpecs))return false;
    const values=builderOptions(context,group,categoryLayout?'subcategory':'all'),selected=builderSelected(group,state);
