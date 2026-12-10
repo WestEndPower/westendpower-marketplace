@@ -26,14 +26,22 @@ test('tool-only confirmation omits unselected components and invalid contact lin
 function section(s,a,b){return s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a)));}
 for(const file of ['universal/marketplace.js','shop-by-product.html','shop-by-brand.html'])test(file+': separate component browsing exposes series and restores tool filters',()=>{
  const source=fs.readFileSync(file,'utf8'),state={shopMode:'equipment',category:'Blowers',power:'Battery',brand:new Set(['STIHL']),availability:new Set(['Normally In Stock']),specFilters:new Map(),packageComponents:new Set(),compare:new Set(),hpRanges:new Map(),seriesFilter:'AK'};
- const box={state,Set,Map,clean:v=>String(v??'').trim(),truthy:v=>v==='T',DATA:{products:[{Active:'T',PowerType:'Battery',Category:'Blowers',BrandID:'STIHL'}],batteryFamilies:[{}],chargerFamilies:[{}]},button:(name,value,kind)=>'<button data-'+kind+'="'+value+'">'+name+'</button>',renderTopFilters(){},renderSidebar(){},filterFamilies(){}};
- vm.runInNewContext(section(source,'  function productSeries(','  function groupComponents(')+';this.series=componentSeries;this.tools=productSeries;this.switchMode=switchComponentBrowse;this.nav=componentNavigation;',box);
+ const box={state,Set,Map,clean:v=>String(v??'').trim(),truthy:v=>v==='T',DATA:{products:[{Active:'T',PowerType:'Battery',Category:'Blowers',BrandID:'STIHL'}],batteryFamilies:[{brand:'STIHL',componentType:'battery'}],chargerFamilies:[{brand:'STIHL',componentType:'charger'}]},button:(name,value,kind)=>'<button data-'+kind+'="'+value+'">'+name+'</button>',renderTopFilters(){},renderSidebar(){},filterFamilies(){}};
+ vm.runInNewContext(section(source,'  function productSeries(','  function groupComponents(')+source.match(/  function activeFamilies\([^\n]+\n[\s\S]*?^  }/m)[0]+';this.series=componentSeries;this.tools=productSeries;this.switchMode=switchComponentBrowse;this.nav=componentNavigation;this.active=activeFamilies;this.categoryRows=componentCategoryRows;',box);
  assert.equal(box.tools({PowerType:'Battery',System:'AK'}),'AK');assert.equal(box.tools({Series:'PRO',PowerType:'Battery',System:'AK'}),'PRO');
  assert.equal(box.series({BrandID:'STIHL',BatteryID:'AP300S',System:'Battery'},'battery'),'AP');assert.equal(box.series({System:'AS'},'charger'),'AS');
  assert.match(box.nav(),/data-shop-mode="batteries">Batteries & Chargers/);assert.doesNotMatch(box.nav(),/data-shop-mode="chargers"/);
  box.switchMode('batteries');assert.equal(state.category,'');assert.equal(state.seriesFilter,'');assert.equal(state.availability.size,0);assert.match(box.nav(),/>Return to Tools/);
  box.switchMode('chargers');assert.equal(state.shopMode,'chargers');box.switchMode('equipment');assert.equal(state.category,'Blowers');assert.equal(state.seriesFilter,'AK');assert.equal(state.availability.has('Normally In Stock'),true);
- assert.match(source,/aria-label="'\+\(state.shopMode==='batteries'\?'Battery':'Charger'\)\+' series"/);
+ box.switchMode('components');
+ assert.equal(state.category,'Batteries & Chargers');
+ assert.deepEqual(Array.from(box.active(),family=>family.componentType),['battery','charger']);
+ assert.deepEqual(Array.from(box.categoryRows(),row=>row.Category),['Batteries & Chargers','Batteries & Chargers']);
+ assert.doesNotMatch(box.nav(),/data-shop-mode="(?:batteries|chargers)"/);
+ assert.match(box.nav(),/>Return to Tools/);
+ box.switchMode('equipment');
+ assert.equal(state.category,'Blowers');
+ assert.equal(state.seriesFilter,'AK');
 });
 
 test('serialized stock is assigned only to its actual store in compact stock results',()=>{

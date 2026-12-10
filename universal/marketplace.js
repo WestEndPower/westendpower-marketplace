@@ -309,7 +309,19 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(kind==='battery'&&clean(row.BrandID).toUpperCase()==='STIHL')return /^AP(?:\d+\.\d|\d+P)/i.test(clean(row.BatteryID||row.Model))?'Pro AP':(clean(row.BatteryID||row.Model).match(/^(AS|AK|AP|AR)/i)||[])[1]||'';
     return clean(row.Voltage||row.MaxVoltage)?clean(row.Voltage||row.MaxVoltage)+'V':'';
   }
+  const componentCategory='Batteries & Chargers';
+  const isComponentCategory=value=>/^(batteries(?: & chargers)?|chargers)$/i.test(clean(value));
+  function componentCategoryRows(){
+    return activeFamilies('components')
+      .filter(f=>!state.brand.size||state.brand.has(f.brand))
+      .map(f=>({
+        Category:componentCategory,
+        BrandID:f.brand,
+        ImageURL:/^images\//i.test(f.image)?'brands/'+f.brand.toLowerCase()+'/'+f.image:f.image
+      }));
+  }
   function componentNavigation(inSeriesMenu=false){
+    if(state.shopMode==='components')return button('Return to Tools','equipment','shop-mode',false);
     if(inSeriesMenu){
       const visible=family=>!state.brand.size||state.brand.has(family.brand);
       return (DATA.batteryFamilies?.some(visible)?button('Batteries','batteries','shop-mode',false):'')+
@@ -328,14 +340,16 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
   }
   let equipmentBrowseState=null;
   function switchComponentBrowse(mode){
-    if(!['equipment','batteries','chargers'].includes(mode))return;
+    if(!['equipment','components','batteries','chargers'].includes(mode))return;
     if(state.shopMode==='equipment'&&mode!=='equipment')equipmentBrowseState=Object.fromEntries(Object.entries(state).map(([k,v])=>[k,v instanceof Set?new Set(v):v instanceof Map?new Map([...v].map(([a,b])=>[a,b instanceof Set?new Set(b):b])):v]));
     if(mode==='equipment'&&equipmentBrowseState){Object.assign(state,equipmentBrowseState);equipmentBrowseState=null;}
     else{
       state.category='';state.subcategory='';state.use='';state.deck='';state.power='';state.seriesOrEngine='';state.width='';state.seriesFilter='';state.modelFilter='';state.search='';state.promoOnly=false;
       state.specFilters=new Map();state.packageComponents=new Set();state.hpRanges=new Map();state.compare=new Set();state.availability=new Set();
     }
-    state.shopMode=mode;renderTopFilters();renderSidebar();filterFamilies();
+    state.shopMode=mode;
+    if(mode==='components')state.category=componentCategory;
+    renderTopFilters();renderSidebar();filterFamilies();
   }
   function groupComponents(rows,kind){
     return rows.filter(x=>truthy(x.Active)).map((p,index)=>{
@@ -351,7 +365,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       return {
         key:(brand+'|'+kind+'|'+clean(p.SKU||model)).toUpperCase(),
         brand, model,
-        category:kind==='battery'?'Batteries':'Chargers',
+        category:componentCategory,
+        componentType:kind,
         subcategory:kind==='battery'?'Battery':'Charger',
         power:'Battery',
         series:componentSeries(p,kind),
@@ -375,9 +390,10 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     }).sort((a,b)=>powerRank(a.power)-powerRank(b.power)||(a.sort===b.sort?0:a.sort-b.sort));
   }
 
-  function activeFamilies(){
-    if(state.shopMode==='batteries') return DATA.batteryFamilies;
-    if(state.shopMode==='chargers') return DATA.chargerFamilies;
+  function activeFamilies(mode=state.shopMode){
+    if(mode==='components') return [...DATA.batteryFamilies,...DATA.chargerFamilies];
+    if(mode==='batteries') return DATA.batteryFamilies;
+    if(mode==='chargers') return DATA.chargerFamilies;
     return DATA.equipmentFamilies;
   }
 
@@ -1470,7 +1486,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(state.shopMode!=='equipment'){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       const series=distinct(activeFamilies().filter(f=>!state.brand.size||state.brand.has(f.brand)).flatMap(f=>clean(f.series).split(/[|,]/).map(clean)).filter(Boolean)).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
-      context.innerHTML=componentNavigation()+'<div class="wep-component-series" role="group" aria-label="'+(state.shopMode==='batteries'?'Battery':'Charger')+' series">'+button('All Series','','series-filter',!state.seriesFilter)+series.map(value=>button(value,value,'series-filter',state.seriesFilter===value)).join('')+'</div>';
+      context.innerHTML=componentNavigation()+'<div class="wep-component-series" role="group" aria-label="'+(state.shopMode==='components'?componentCategory:state.shopMode==='batteries'?'Battery':'Charger')+' series">'+button('All Series','','series-filter',!state.seriesFilter)+series.map(value=>button(value,value,'series-filter',state.seriesFilter===value)).join('')+'</div>';
       $('#market-mobile-context').innerHTML=context.innerHTML;widthHost.hidden=true;widthHost.innerHTML='';return;
     }
 
@@ -1482,9 +1498,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const categories=
       distinct(
         DATA.products.filter(p=>truthy(p.Active)&&(!state.promoOnly||marketplaceRowHasPromo(p))).map(p=>clean(p.Category))
-      ).filter(x=>
-        !/^batteries|chargers$/i.test(x)
-      );
+      ).filter(category=>!isComponentCategory(category));
+    if(!state.promoOnly&&componentCategoryRows().length)categories.push(componentCategory);
 
     if(state.category){
       categoryPanel.hidden=true;
@@ -2500,7 +2515,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
   function marketplaceUrlParams(){
     const params=new URLSearchParams();
-    if(state.shopMode!=='equipment')params.set('shop',state.shopMode);
+    if(['batteries','chargers'].includes(state.shopMode))params.set('shop',state.shopMode);
 
     if(state.category) params.set('category',state.category);
     if(state.subcategory) params.set('subcategory',state.subcategory);
@@ -2575,7 +2590,12 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       .filter(Boolean)
       .forEach(value=>state.brand.add(value));
 
-    const mode=params.get('shop');if(['batteries','chargers'].includes(mode)){state.shopMode=mode;state.category='';state.subcategory='';state.use='';state.deck='';state.power='';state.modelFilter='';state.seriesOrEngine='';}
+    const mode=params.get('shop');
+    if(['batteries','chargers'].includes(mode)||isComponentCategory(state.category)){
+      state.shopMode=['batteries','chargers'].includes(mode)?mode:'components';
+      state.category=state.shopMode==='components'?componentCategory:'';
+      state.subcategory='';state.use='';state.deck='';state.power='';state.modelFilter='';state.seriesOrEngine='';
+    }
 
     state.availability.clear();
     clean(params.get('availability'))
@@ -2664,7 +2684,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       if(componentAdd){
         const f=activeFamilies().find(f=>f.key===componentAdd.dataset.componentAdd),v=f&&selectedPriceVariant(f);if(!v||!(v.price>0))return;
         try{const cart=JSON.parse(localStorage.getItem('wepCart')||'[]');if(!Array.isArray(cart))throw Error('Your cart could not be read.');
-          const type=state.shopMode==='batteries'?'battery':'charger',packageId=f.brand+':'+type+':'+v.sku,old=cart.find(x=>x.packageId===packageId&&x.type===type);
+          const type=f.componentType,packageId=f.brand+':'+type+':'+v.sku,old=cart.find(x=>x.packageId===packageId&&x.type===type);
           if(old){if(Number(old.quantity)>=99)throw Error('Maximum quantity reached.');old.quantity=Number(old.quantity)+1;}
           else cart.push({brandId:f.brand,type,sku:v.sku,quantity:1,productName:v.description||f.model,itemPrice:v.price,shipping:null,packageId,equipmentSku:v.sku,inventoryId:'',quoteStockChoice:'orderable'});
           localStorage.setItem('wepCart',JSON.stringify(cart));updateCartFloat();window.dispatchEvent(new CustomEvent('wep:cart-updated'));const note=componentAdd.closest('.market-card').querySelector('.pp-cart-status');if(note)note.textContent='Added to Cart ✓';
@@ -2674,6 +2694,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       const shop=e.target.closest('[data-shop-mode]');
       if(shop){switchComponentBrowse(shop.dataset.shopMode);return;}
       const c=e.target.closest('[data-category]');
+      if(c&&isComponentCategory(c.dataset.category)){switchComponentBrowse('components');return;}
       if(c){ state.category=c.dataset.category||''; state.subcategory=''; state.power=''; resetContext(); renderTopFilters(); renderSidebar(); filterFamilies(); track('marketplace_category',{category:state.category||'all'}); return; }
       const s=e.target.closest('[data-subcategory]');
       if(s){

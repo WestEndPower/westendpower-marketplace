@@ -201,10 +201,6 @@
   };
  }
  function buildMarkup(context){
-  if(context.categoryHome){
-   const series=seriesMenu(context);
-   return {main:series.button?'<div class="wep-filter-top wep-category-series">'+series.button+'</div>'+series.choices:''};
-  }
   if(context.generated||context.categoryLayout)return builderMarkup(context);
   const {rows,state,matches}=context;
   const scope=rows.filter(r=>matches(r,{ignoreSeries:true,ignoreModel:true,ignoreUse:true,ignoreDeck:true,ignorePower:true}));
@@ -235,8 +231,8 @@
   }
  }
  function render(context){
-  if(context.categoryLayout||context.categoryHome){
-   if(context.state.subcategory!==lastSubcategory||context.categoryHome!==current?.categoryHome)open='';
+  if(context.categoryLayout){
+   if(context.state.subcategory!==lastSubcategory)open='';
   }else if(context.generated){
    if(context.state.subcategory!==lastSubcategory)open='power';
    if(!current&&context.state.power)open='power';
@@ -298,7 +294,7 @@
    current.changed();
    return;
   }
-  if(current.generated||current.categoryLayout||current.categoryHome){
+  if(current.generated||current.categoryLayout){
    const selected=builderGroups(current).find(g=>g[0]===choice.dataset.compactChoice);if(!selected)return;
    const value=choice.dataset.value||'';
    if(selected[0]==='packages'){

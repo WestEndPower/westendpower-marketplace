@@ -29,7 +29,7 @@
     selectPackageVariant:()=>{},refreshSelectedCard:()=>refresh(family)};
   }
   const {selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,state}=context;
-  const component=['batteries','chargers'].includes(state.shopMode);
+  const component=Boolean(f.componentType)||['batteries','chargers'].includes(state.shopMode);
   const equipment=window.WestEndEquipmentPackages,battery=!component&&/battery/i.test(f.power)&&!equipment?.isUtilityVehicle?.(f);
   const packages=window.WestEndPackagePricing;
   const compact=clean(f.brand).toUpperCase()==='YANMAR'&&/^compact tractors?$/i.test(clean(f.category));
