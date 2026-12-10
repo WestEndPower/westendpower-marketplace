@@ -309,7 +309,12 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(kind==='battery'&&clean(row.BrandID).toUpperCase()==='STIHL')return /^AP(?:\d+\.\d|\d+P)/i.test(clean(row.BatteryID||row.Model))?'Pro AP':(clean(row.BatteryID||row.Model).match(/^(AS|AK|AP|AR)/i)||[])[1]||'';
     return clean(row.Voltage||row.MaxVoltage)?clean(row.Voltage||row.MaxVoltage)+'V':'';
   }
-  function componentNavigation(){
+  function componentNavigation(inSeriesMenu=false){
+    if(inSeriesMenu){
+      const visible=family=>!state.brand.size||state.brand.has(family.brand);
+      return (DATA.batteryFamilies?.some(visible)?button('Batteries','batteries','shop-mode',false):'')+
+        (DATA.chargerFamilies?.some(visible)?button('Chargers','chargers','shop-mode',false):'');
+    }
     const battery=DATA.batteryFamilies?.length,charger=DATA.chargerFamilies?.length;
     const available=state.shopMode!=='equipment'||DATA.products.some(p=>truthy(p.Active)&&/battery/i.test(clean(p.PowerType))&&(!state.category||clean(p.Category)===state.category)&&(!state.subcategory||clean(p.SubCategory)===state.subcategory)&&(!state.brand.size||state.brand.has(clean(p.BrandID).toUpperCase())));
     if(!available)return '';
@@ -1456,9 +1461,9 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(compactFilters){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
-      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:componentNavigation(),promotionControl:groupPromotionControl(),specGroups:state.category?marketplaceFilterHeaders('B'):[],packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
+      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:state.category?'':componentNavigation(),componentChoices:state.category?componentNavigation(true):'',promotionControl:groupPromotionControl(),specGroups:state.category?marketplaceFilterHeaders('B'):[],packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
         hosts:[context,$('#market-mobile-context')],extraHost:extraFilters,changed(){renderTopFilters();renderSidebar();filterFamilies();}});
-      widthHost.hidden=true;widthHost.innerHTML='';renderComponentNavigation();return;
+      widthHost.hidden=true;widthHost.innerHTML='';return;
     }
     if(extraFilters)extraFilters.closest('details').hidden=true;
 
