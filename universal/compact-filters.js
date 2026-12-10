@@ -126,14 +126,37 @@
    return '<button type="button" class="market-chip wep-filter-group'+(open===group[0]?' active':'')+'" data-compact-group="'+esc(group[0])+'" aria-expanded="'+(open===group[0])+'">'+esc(group[1]+suffix)+'</button>';
   }).join('');
  }
- function groupChoices(context,group){
+ function choiceButton(group,value,label,active){
+  return '<button type="button" class="market-chip'+(active?' active':'')+'" data-compact-choice="'+esc(group)+'" data-value="'+esc(value)+'" aria-pressed="'+active+'">'+esc(label)+'</button>';
+ }
+ function groupChoices(context,group,additional=''){
   if(!group)return '';
   const selected=builderSelected(group,context.state),available=new Set(builderOptions(context,group)),values=unique([...available,...selected]);
   if(group[0]==='series')seriesOrder(context.rows,values);
   const label=value=>group[0]==='packages'?(context.packageGroups||[]).find(g=>g.field===value)?.label||value:value;
-  const button=(value,name,active)=>'<button type="button" class="market-chip'+(active?' active':'')+'" data-compact-choice="'+esc(group[0])+'" data-value="'+esc(value)+'" aria-pressed="'+active+'">'+esc(name)+'</button>';
+  const button=(value,name,active)=>choiceButton(group[0],value,name,active);
   const allLabel=({category:'Categories',series:group[1],power:'Power Types',use:'Uses',deck:'Deck Sizes',packages:'Packages'})[group[0]]||group[1];
-  return '<div class="wep-filter-options" role="group" aria-label="'+esc(group[1])+' options">'+button('','All '+allLabel,!selected.length)+values.map(v=>button(v,label(v),selected.includes(v))).join('')+'</div>';
+  return '<div class="wep-filter-options" role="group" aria-label="'+esc(group[1])+' options">'+((values.length||!additional)?button('','All '+allLabel,!selected.length)+values.map(v=>button(v,label(v),selected.includes(v))).join(''):'')+additional+'</div>';
+ }
+ function seriesMenu(context){
+  const group=builderGroups(context).find(g=>g[0]==='series');
+  const components=context.componentChoices||'';
+  if(!components&&!context.state.seriesFilter&&!builderOptions(context,group).length)return {button:'',choices:''};
+  const heading=[...group];
+  if(components)heading[1]='Series, Batteries & Chargers';
+  return {
+   button:groupButtons([heading],context.state),
+   choices:open==='series'?groupChoices(context,group,components):''
+  };
+ }
+ const powerOrder=['manual','electric','battery','gas','diesel','hybrid','kerosene','natural gas','propane','tow-behind'];
+ function primaryPowerButtons(context){
+  const rank=value=>{const index=powerOrder.indexOf(value.toLowerCase());return index<0?powerOrder.length:index;};
+  const {state,rows,matches}=context;
+  const available=rows.filter(row=>matches(row,{ignorePower:true,ignoreContext:true,ignoreSeries:true,ignoreModel:true}));
+  const values=unique([...available.map(row=>row.PowerType),state.power]).sort((a,b)=>rank(a)-rank(b)||collator.compare(a,b));
+  if(!values.length)return '';
+  return '<div class="wep-category-power" role="group" aria-label="Power Type">'+values.map(value=>choiceButton('power',value,value,state.power===value)).join('')+'</div>';
  }
  function workbookFeatureButtons(context,rows){
   const selected=context.state.packageComponents||new Set();
@@ -156,9 +179,9 @@
    if(group[0]==='category')return values.length>1||(!values.length&&selected.length);
    return values.length||selected.length;
   });
-  if(!list.some(group=>group[0]===open))open='';
+  if(!list.some(group=>group[0]===open)&&!(categoryLayout&&open==='series'))open='';
   const selected=list.find(group=>group[0]===open);
-  const allModels='<button type="button" class="market-chip'+(!state.seriesFilter&&!state.modelFilter&&!state.subcategory?' active':'')+'" data-compact-action="models">All Models</button>';
+  const allModels='<button type="button" class="market-chip'+(!state.seriesFilter&&!state.modelFilter&&!state.subcategory&&(!categoryLayout||!state.power)?' active':'')+'" data-compact-action="models">All Models</button>';
   const promos=context.promotionControl??'<a class="market-chip market-promotions-link" href="promotions.html">Promotions</a>';
   const actions=(context.componentControls||'')+promos;
   if(!categoryLayout){
@@ -166,17 +189,22 @@
    return {main:'<div class="wep-filter-top" aria-label="Equipment filters">'+top+'</div>'+groupChoices(context,selected)};
   }
   const specs=list.filter(group=>group[5]);
-  const standard=list.filter(group=>!group[5]);
+  const series=seriesMenu(context);
+  const standard=list.filter(group=>!group[5]&&group[0]!=='series'&&group[0]!=='power');
   const featureSelected=[...(state.packageComponents||[])].some(isWorkbookFeature);
   const features=state.subcategory||!subcategories||featureSelected?workbookFeatureButtons(context,builderScope(context,false)):'';
   const detailButtons=groupButtons(specs,state)+features;
   const specRow=detailButtons?'<div class="wep-filter-top wep-filter-specs" role="group" aria-label="Specifications">'+detailButtons+'</div>':'';
   return {
-   main:'<div class="wep-filter-top" role="group" aria-label="Subcategories">'+allModels+subcategories+actions+'</div>'+specRow+groupChoices(context,selected?.[5]?selected:null),
-   extra:standard.length?'<div class="wep-filter-top" role="group" aria-label="Equipment filters">'+groupButtons(standard,state)+'</div>'+groupChoices(context,selected?.[5]?null:selected):''
+   main:'<div class="wep-filter-top wep-category-toolbar"><div class="wep-category-subcategories" role="group" aria-label="Subcategories">'+allModels+subcategories+series.button+promos+'</div>'+primaryPowerButtons(context)+'</div>'+specRow+(series.choices||groupChoices(context,selected?.[5]?selected:null)),
+   extra:standard.length?'<div class="wep-filter-top" role="group" aria-label="Equipment filters">'+groupButtons(standard,state)+'</div>'+groupChoices(context,standard.includes(selected)?selected:null):''
   };
  }
  function buildMarkup(context){
+  if(context.categoryHome){
+   const series=seriesMenu(context);
+   return {main:series.button?'<div class="wep-filter-top wep-category-series">'+series.button+'</div>'+series.choices:''};
+  }
   if(context.generated||context.categoryLayout)return builderMarkup(context);
   const {rows,state,matches}=context;
   const scope=rows.filter(r=>matches(r,{ignoreSeries:true,ignoreModel:true,ignoreUse:true,ignoreDeck:true,ignorePower:true}));
@@ -207,8 +235,8 @@
   }
  }
  function render(context){
-  if(context.categoryLayout){
-   if(context.state.subcategory!==lastSubcategory)open='';
+  if(context.categoryLayout||context.categoryHome){
+   if(context.state.subcategory!==lastSubcategory||context.categoryHome!==current?.categoryHome)open='';
   }else if(context.generated){
    if(context.state.subcategory!==lastSubcategory)open='power';
    if(!current&&context.state.power)open='power';
@@ -240,7 +268,10 @@
   event.preventDefault();
   if(current.categoryLayout&&(action||choice?.dataset.compactChoice==='subcategory')){
    selectSubcategory(current.state,action?'':choice.dataset.value);
-   if(action){current.state.seriesFilter='';current.state.modelFilter='';}
+   if(action){
+    current.state.seriesFilter='';current.state.modelFilter='';current.state.power='';current.state.seriesOrEngine='';
+    open='';
+   }
    current.changed();
    return;
   }
@@ -260,7 +291,14 @@
    current.changed();
    return;
   }
-  if(current.generated||current.categoryLayout){
+  if(current.categoryLayout&&choice.dataset.compactChoice==='power'){
+   const state=current.state,value=choice.dataset.value;
+   state.power=state.power===value?'':value;
+   state.seriesFilter='';state.modelFilter='';state.seriesOrEngine='';
+   current.changed();
+   return;
+  }
+  if(current.generated||current.categoryLayout||current.categoryHome){
    const selected=builderGroups(current).find(g=>g[0]===choice.dataset.compactChoice);if(!selected)return;
    const value=choice.dataset.value||'';
    if(selected[0]==='packages'){
