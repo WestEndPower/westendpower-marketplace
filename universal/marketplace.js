@@ -1478,7 +1478,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
       window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:state.category?'':componentNavigation(),componentChoices:state.category?componentNavigation(true):'',promotionControl:groupPromotionControl(),specGroups:state.category?marketplaceFilterHeaders('B'):[],packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
-        hosts:[context,$('#market-mobile-context')],extraHost:extraFilters,changed(){renderTopFilters();renderSidebar();filterFamilies();}});
+        hosts:[context,$('#market-mobile-context')],extraHost:extraFilters,selectionHost:$('#market-selected-options'),
+        cleared(){$('#market-search').value='';$('#filter-buy-online').checked=false;track('marketplace_clear_filters');},changed(){renderTopFilters();renderSidebar();filterFamilies();}});
       widthHost.hidden=true;widthHost.innerHTML='';return;
     }
     if(extraFilters)extraFilters.closest('details').hidden=true;
@@ -2412,32 +2413,9 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(offset<families.length) setTimeout(appendBatch,16);
   }
 
-  // Universal category view is a separate, catalog-driven page. Keep existing Marketplace filters intact.
-  function updateUniversalCategoryLink(){
-    const actions=$('.market-results-actions');
-    if(!actions) return;
-    let link=$('#market-universal-category-link');
-    if(!link){
-      link=document.createElement('a');
-      link.id='market-universal-category-link';
-      link.className='market-chip';
-      
-      link.rel='noopener noreferrer';
-      link.style.cssText='display:inline-flex;align-items:center;text-decoration:none;white-space:nowrap';
-      link.textContent='Open Category Page ↗';
-      actions.prepend(link);
-    }
-    const brand=state.brand.size===1 ? Array.from(state.brand)[0] : '';
+  function updateShoppingPageContext(){
+    const brand=state.brand.size===1?[...state.brand][0]:'';
     const category=clean(state.category);
-    const hasActive=brand&&category&&DATA.products.some(p=>
-      truthy(p.Active)&&clean(p.BrandID||p.BrandName).toLowerCase()===brand.toLowerCase()&&clean(p.Category)===category
-    );
-    link.hidden=!hasActive;
-    if(hasActive){
-      const fallback='equipment.html?'+new URLSearchParams({brand,category}).toString();
-      link.setAttribute('href',fallback);
-      if(!window.WEPGeneratedCatalog)window.WEPPublishedCategoryLinks?.enhanceResult(link,brand,category,fallback);
-    }else link.removeAttribute('href');
     const profile=(window.WESTEND_BRANDS||{})[brand];
     const name=brand==='HONDA'?'Honda':profile?.name||brand;
     window.WEPShoppingPageContext?.update(category,name);
@@ -2445,12 +2423,16 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
 
   function renderResultMeta(){
-    updateUniversalCategoryLink();
+    updateShoppingPageContext();
     const showProducts=marketplaceHasSelection();
     const shell=$('#market-app'),refine=$('#market-refine');
     if(shell)shell.classList.toggle('we-market-home',!showProducts);
     if(shell)shell.classList.add('we-filters-expanded');
-    $('#market-result-count').parentElement.hidden=!showProducts;
+    const optionsBar=$('#market-selected-options');
+    const categoryFilters=Boolean(optionsBar&&state.category&&state.shopMode==='equipment');
+    $('#market-result-count').parentElement.hidden=!showProducts||categoryFilters;
+    optionsBar?.closest('.market-results')?.classList.toggle('wep-category-results',categoryFilters);
+    window.WEPCompactFilters?.renderSelectedOptions?.(optionsBar,state);
     $('#market-compare-float').style.display=showProducts ? '' : 'none';
     $('#market-result-count').textContent=DATA.filtered.length;
 
