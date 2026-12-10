@@ -308,3 +308,47 @@ test('workbook B slots create spec buttons and filter products by the paired val
  click({compactChoice:'spec:B11-Engine',value:''});
  assert.equal(state.specFilters.size,0);
 });
+
+test('P slots create direct feature filters for the selected subcategory and brand',()=>{
+ const b=builderCompact();
+ b.context.categoryLayout=true;
+ b.context.specGroups=[];
+ b.context.packageGroups=[{field:'P1-Loader',label:'Loader'}];
+ b.state.category='Snow Blowers';
+ b.state.subcategory='Two Stage';
+ b.state.brand='TORO';
+ b.context.rows=b.api.applyWorkbookSpecButtons([
+  {SKU:'A',BrandID:'TORO',Category:'Snow Blowers',SubCategory:'Two Stage',P1:'Lights',P2:'Hand Warmers','P1-Loader':'T'},
+  {SKU:'B',BrandID:'TORO',Category:'Snow Blowers',SubCategory:'Two Stage',P3:' lights '},
+  {SKU:'C',BrandID:'TORO',Category:'Snow Blowers',SubCategory:'Single Stage',P1:'F',P2:'0'},
+  {SKU:'D',BrandID:'HONDA',Category:'Snow Blowers',SubCategory:'Two Stage',P2:'Light Bar'},
+  {SKU:'E',BrandID:'TORO',Category:'Mowers',SubCategory:'Two Stage',P1:'Cab'}
+ ]);
+ const match=b.context.matches;
+ b.context.matches=(row,options)=>row.BrandID===b.state.brand&&row.Category===b.state.category&&
+  match(row,options)&&(options.ignorePackage||[...b.state.packageComponents].every(field=>row[field]==='T'));
+ b.api.render(b.context);
+ assert.match(b.host.innerHTML,/aria-label="Specifications"/);
+ assert.equal((b.host.innerHTML.match(/>Lights<\/button>/g)||[]).length,1);
+ assert.match(b.host.innerHTML,/>Hand Warmers<\/button>/);
+ assert.doesNotMatch(b.host.innerHTML,/>Light Bar<\/button>|>Cab<\/button>|>Loader<\/button>/);
+ assert.equal(b.context.rows[0]['P1-Loader'],'T');
+
+ b.click({compactChoice:'feature',value:'P0-Lights'});
+ assert.match(b.host.innerHTML,/data-value="P0-Lights" aria-pressed="true"/);
+ assert.deepEqual(Array.from(b.context.rows.filter(row=>b.context.matches(row,{})),row=>row.SKU),['A','B']);
+ b.click({compactChoice:'feature',value:'P0-Hand Warmers'});
+ assert.deepEqual(Array.from(b.context.rows.filter(row=>b.context.matches(row,{})),row=>row.SKU),['A']);
+ b.click({compactGroup:'packages'});
+ assert.match(b.extraHost.innerHTML,/>Loader<\/button>/);
+ b.click({compactChoice:'packages',value:'P1-Loader'});
+ assert.equal(b.state.packageComponents.size,3);
+ b.click({compactChoice:'packages',value:''});
+ assert.deepEqual([...b.state.packageComponents],['P0-Lights','P0-Hand Warmers']);
+
+ b.click({compactChoice:'feature',value:'P0-Lights'});
+ assert.equal(b.state.packageComponents.has('P0-Lights'),false);
+ b.click({compactChoice:'subcategory',value:'Single Stage'});
+ assert.equal(b.state.packageComponents.size,0);
+ assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"|data-compact-choice="feature"/);
+});

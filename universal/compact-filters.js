@@ -16,11 +16,30 @@
   return values.sort((a,b)=>((ranks.get(a)??Infinity)-(ranks.get(b)??Infinity))||((positions.get(a)??Infinity)-(positions.get(b)??Infinity))||collator.compare(a,b));
  }
  const workbookSpecButtonPrefix='B11-';
+ // Position zero keeps feature filters out of the existing package-column discovery.
+ const workbookFeaturePrefix='P0-';
+ const featureSlots=['P1','P2','P3'];
+ const isWorkbookFeature=field=>field.startsWith(workbookFeaturePrefix);
+ const labelKey=label=>clean(label).replace(/\s+/g,' ').toLowerCase();
+ function applyWorkbookFeatureButtons(rows){
+  const fields=new Map();
+  return rows.map(row=>{
+   let product=row;
+   for(const slot of featureSlots){
+    const label=clean(row[slot]).replace(/\s+/g,' ');
+    if(!label||/^(T|F|TRUE|FALSE|Y|N|YES|NO|0|1)$/i.test(label))continue;
+    const key=labelKey(label);
+    if(!fields.has(key))fields.set(key,workbookFeaturePrefix+label);
+    if(product===row)product={...row};
+    product[fields.get(key)]='T';
+   }
+   return product;
+  });
+ }
  function applyWorkbookSpecButtons(rows){
   const fields=new Map();
   const slots=Array.from({length:10},(_,index)=>'B'+(index+1));
   if(!rows.some(row=>slots.some(slot=>clean(row[slot]))))return rows;
-  const labelKey=label=>clean(label).replace(/\s+/g,' ').toLowerCase();
   const fieldKey=(row,label)=>JSON.stringify([clean(row.Category),labelKey(label)]);
 
   return rows.map(row=>{
@@ -48,6 +67,9 @@
    return product;
   });
  }
+ function applyWorkbookButtons(rows){
+  return applyWorkbookFeatureButtons(applyWorkbookSpecButtons(rows));
+ }
  function deckValue(row){
   if(clean(row.CuttingWidth))return clean(row.CuttingWidth);
   for(const [field,value] of Object.entries(row))if(/^[BF]\d+-(?:cutting width|deck size|deck width|mower deck)$/i.test(field)&&clean(value))return clean(value);
@@ -69,13 +91,13 @@
    if(context.categoryLayout&&!spec.field.startsWith(workbookSpecButtonPrefix))continue;
    list.push(['spec:'+spec.field,spec.label,'','ignoreField',r=>clean(r[spec.field]),spec.field]);
   }
-  if((context.packageGroups||[]).length||state.packageComponents?.size)list.push(['packages','Packages','','ignorePackage',null]);
+  if((context.packageGroups||[]).length||[...(state.packageComponents||[])].some(field=>!isWorkbookFeature(field)))list.push(['packages','Packages','','ignorePackage',null]);
   if(context.powerContext&&state.seriesOrEngine)list.push(['context',context.powerContext.label,'seriesOrEngine','ignoreContext',r=>clean(r[context.powerContext.field])]);
   if(renderMemo?.context===context)renderMemo.groups=list;
   return list;
  }
  function builderSelected(group,state){
-  if(group[0]==='packages')return [...(state.packageComponents||[])];
+  if(group[0]==='packages')return [...(state.packageComponents||[])].filter(field=>!isWorkbookFeature(field));
   if(group[5])return [...(state.specFilters?.get(group[5])||[])];
   return clean(state[group[2]])?[clean(state[group[2]])]:[];
  }
@@ -113,6 +135,17 @@
   const allLabel=({category:'Categories',series:group[1],power:'Power Types',use:'Uses',deck:'Deck Sizes',packages:'Packages'})[group[0]]||group[1];
   return '<div class="wep-filter-options" role="group" aria-label="'+esc(group[1])+' options">'+button('','All '+allLabel,!selected.length)+values.map(v=>button(v,label(v),selected.includes(v))).join('')+'</div>';
  }
+ function workbookFeatureButtons(context,rows){
+  const selected=context.state.packageComponents||new Set();
+  const fields=new Set([...selected].filter(isWorkbookFeature));
+  for(const row of rows){
+   for(const field of Object.keys(row))if(isWorkbookFeature(field))fields.add(field);
+  }
+  return unique([...fields]).map(field=>{
+   const active=selected.has(field);
+   return '<button type="button" class="market-chip'+(active?' active':'')+'" data-compact-choice="feature" data-value="'+esc(field)+'" aria-pressed="'+active+'">'+esc(field.slice(workbookFeaturePrefix.length))+'</button>';
+  }).join('');
+ }
  function builderMarkup(context){
   const {state,categoryLayout}=context;
   const subcategories=subcategoryButtons(context);
@@ -134,7 +167,10 @@
   }
   const specs=list.filter(group=>group[5]);
   const standard=list.filter(group=>!group[5]);
-  const specRow=specs.length?'<div class="wep-filter-top wep-filter-specs" role="group" aria-label="Specifications">'+groupButtons(specs,state)+'</div>':'';
+  const featureSelected=[...(state.packageComponents||[])].some(isWorkbookFeature);
+  const features=state.subcategory||!subcategories||featureSelected?workbookFeatureButtons(context,builderScope(context,false)):'';
+  const detailButtons=groupButtons(specs,state)+features;
+  const specRow=detailButtons?'<div class="wep-filter-top wep-filter-specs" role="group" aria-label="Specifications">'+detailButtons+'</div>':'';
   return {
    main:'<div class="wep-filter-top" role="group" aria-label="Subcategories">'+allModels+subcategories+actions+'</div>'+specRow+groupChoices(context,selected?.[5]?selected:null),
    extra:standard.length?'<div class="wep-filter-top" role="group" aria-label="Equipment filters">'+groupButtons(standard,state)+'</div>'+groupChoices(context,selected?.[5]?null:selected):''
@@ -217,10 +253,23 @@
   }
   if(group){open=open===group.dataset.compactGroup?'':group.dataset.compactGroup;render(current);return;}
   if(choice.dataset.compactChoice==='subcategory'){current.state.subcategory=choice.dataset.value;open='power';current.changed();return;}
+  if(choice.dataset.compactChoice==='feature'){
+   const field=choice.dataset.value,selected=current.state.packageComponents;
+   if(selected.has(field))selected.delete(field);
+   else selected.add(field);
+   current.changed();
+   return;
+  }
   if(current.generated||current.categoryLayout){
    const selected=builderGroups(current).find(g=>g[0]===choice.dataset.compactChoice);if(!selected)return;
    const value=choice.dataset.value||'';
-   if(selected[0]==='packages'){const values=current.state.packageComponents;if(!value)values.clear();else values.has(value)?values.delete(value):values.add(value);}
+   if(selected[0]==='packages'){
+    const values=current.state.packageComponents;
+    if(!value){
+     for(const field of builderSelected(selected,current.state))values.delete(field);
+    }else if(values.has(value))values.delete(value);
+    else values.add(value);
+   }
    else if(selected[5]){const filters=current.state.specFilters;if(!value)filters.delete(selected[5]);else{const values=filters.get(selected[5])||new Set();values.has(value)?values.delete(value):values.add(value);if(values.size)filters.set(selected[5],values);else filters.delete(selected[5]);}}
    else current.state[selected[2]]=current.state[selected[2]]===value?'':value;
    if(selected[0]==='power'&&current.state.power==='Battery')open='series';
@@ -230,5 +279,5 @@
   const value=choice.dataset.value||'',key=selected[2];current.state[key]=current.state[key]===value?'':value;
   current.changed();
  });
- window.WEPCompactFilters={render,markup,deckValue,applyWorkbookSpecButtons,reset(){open='';}};
+ window.WEPCompactFilters={render,markup,deckValue,applyWorkbookSpecButtons:applyWorkbookButtons,reset(){open='';}};
 })();
