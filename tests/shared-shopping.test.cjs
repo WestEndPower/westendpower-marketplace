@@ -203,9 +203,12 @@ test('category pages show subcategories first and only their workbook spec butto
 test('mower categories keep Use and Deck Size in More filters beside the new category toolbar',()=>{
  const b=builderCompact();b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
  b.context.componentChoices='<button data-shop-mode="batteries">Batteries</button>';
+ b.context.promotionControl='<label><input type="checkbox"> Promotions</label>';
  b.context.rows.splice(0,b.context.rows.length,{Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42'},{Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'});
  b.api.render(b.context);
- for(const label of ['Clear','Zero-Turns','Walk-Behind','Series, Batteries &amp; Chargers','Promotions'])assert.ok(b.host.innerHTML.includes(label),label);
+ for(const label of ['Clear','Zero-Turns','Walk-Behind','Series, Batteries &amp; Chargers'])assert.ok(b.host.innerHTML.includes(label),label);
+ assert.doesNotMatch(b.host.innerHTML,/Promotions/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/Promotions/);
  assert.match(b.host.innerHTML,/data-compact-group="series"/);
  assert.match(b.host.innerHTML,/aria-label="Power Type"><button[^>]+data-value="Gas"/);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:use|deck|power)"/);
