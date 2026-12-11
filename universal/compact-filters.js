@@ -134,25 +134,14 @@
  function choiceButton(group,value,label,active){
   return '<button type="button" class="market-chip'+(active?' active':'')+'" data-compact-choice="'+esc(group)+'" data-value="'+esc(value)+'" aria-pressed="'+active+'">'+esc(label)+'</button>';
  }
- function groupChoices(context,group,additional=''){
+ function groupChoices(context,group){
   if(!group)return '';
   const selected=builderSelected(group,context.state),available=new Set(builderOptions(context,group)),values=unique([...available,...selected]);
   if(group[0]==='series')seriesOrder(context.rows,values);
   const label=value=>group[0]==='packages'?(context.packageGroups||[]).find(g=>g.field===value)?.label||value:value;
   const button=(value,name,active)=>choiceButton(group[0],value,name,active);
   const allLabel=({category:'Categories',series:group[1],power:'Power Types',use:'Uses',deck:'Deck Sizes',packages:'Packages'})[group[0]]||group[1];
-  return '<div class="wep-filter-options" role="group" aria-label="'+esc(group[1])+' options">'+((values.length||!additional)?button('','All '+allLabel,!selected.length)+values.map(v=>button(v,label(v),selected.includes(v))).join(''):'')+additional+'</div>';
- }
- function seriesMenu(context){
-  const group=builderGroups(context).find(g=>g[0]==='series');
-  const components=context.componentChoices||'';
-  if(!components&&!context.state.seriesFilter&&!builderOptions(context,group).length)return {button:'',choices:''};
-  const heading=[...group];
-  if(components)heading[1]='Series, Batteries & Chargers';
-  return {
-   button:groupButtons([heading],context.state),
-   choices:open==='series'?groupChoices(context,group,components):''
-  };
+  return '<div class="wep-filter-options" role="group" aria-label="'+esc(group[1])+' options">'+button('','All '+allLabel,!selected.length)+values.map(v=>button(v,label(v),selected.includes(v))).join('')+'</div>';
  }
  const powerOrder=['manual','electric','battery','gas','diesel','hybrid','kerosene','natural gas','propane','tow-behind'];
  function primaryPowerButtons(context){
@@ -212,12 +201,12 @@
   const subcategories=subcategoryButtons(context);
   const showSpecs=!categoryLayout||state.subcategory||!subcategories||builderGroups(context).some(group=>group[5]&&state.specFilters?.get(group[5])?.size);
   const list=builderGroups(context).filter(group=>{
-   if(group[0]==='subcategory'||(categoryLayout&&group[0]==='category')||(group[5]&&!showSpecs))return false;
+   if(group[0]==='subcategory'||(categoryLayout&&['category','series'].includes(group[0]))||(group[5]&&!showSpecs))return false;
    const values=builderOptions(context,group,categoryLayout?'subcategory':'all'),selected=builderSelected(group,state);
    if(group[0]==='category')return values.length>1||(!values.length&&selected.length);
    return values.length||selected.length;
   });
-  if(!list.some(group=>group[0]===open)&&!(categoryLayout&&open==='series'))open='';
+  if(!list.some(group=>group[0]===open))open='';
   const selected=list.find(group=>group[0]===open);
   const allModels='<button type="button" class="market-chip'+(!state.seriesFilter&&!state.modelFilter&&!state.subcategory&&(!categoryLayout||!state.power)?' active':'')+'" data-compact-action="models">All Models</button>';
   if(!categoryLayout){
@@ -227,14 +216,13 @@
    return {main:'<div class="wep-filter-top" aria-label="Equipment filters">'+top+'</div>'+groupChoices(context,selected)};
   }
   const specs=list.filter(group=>group[5]);
-  const series=seriesMenu(context);
-  const standard=list.filter(group=>!group[5]&&group[0]!=='series'&&group[0]!=='power');
+  const standard=list.filter(group=>!group[5]&&group[0]!=='power');
   const specButtons=groupButtons(specs,state);
   const power=primaryPowerButtons(context);
   const secondRow=specButtons||power?'<div class="wep-filter-top wep-category-toolbar wep-filter-specs">'+(specButtons?'<div class="wep-category-specifications" role="group" aria-label="Specifications">'+specButtons+'</div>':'')+power+'</div>':'';
   const clear='<button type="button" class="market-chip" data-compact-action="clear" aria-label="Clear category filters">Clear</button>';
   return {
-   main:'<div class="wep-filter-top wep-category-toolbar"><div class="wep-category-subcategories" role="group" aria-label="Subcategories">'+clear+subcategories+series.button+'</div>'+factoryOptionButtons(context)+'</div>'+secondRow+(series.choices||groupChoices(context,selected?.[5]?selected:null)),
+   main:'<div class="wep-filter-top wep-category-toolbar"><div class="wep-category-subcategories" role="group" aria-label="Subcategories">'+clear+subcategories+'</div>'+factoryOptionButtons(context)+'</div>'+secondRow+groupChoices(context,selected?.[5]?selected:null),
    extra:standard.length?'<div class="wep-filter-top" role="group" aria-label="Equipment filters">'+groupButtons(standard,state)+'</div>'+groupChoices(context,standard.includes(selected)?selected:null):''
   };
  }
