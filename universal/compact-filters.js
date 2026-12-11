@@ -220,9 +220,9 @@
   if(!list.some(group=>group[0]===open)&&!(categoryLayout&&open==='series'))open='';
   const selected=list.find(group=>group[0]===open);
   const allModels='<button type="button" class="market-chip'+(!state.seriesFilter&&!state.modelFilter&&!state.subcategory&&(!categoryLayout||!state.power)?' active':'')+'" data-compact-action="models">All Models</button>';
-  const promos=context.promotionControl??'<a class="market-chip market-promotions-link" href="promotions.html">Promotions</a>';
-  const actions=(context.componentControls||'')+promos;
   if(!categoryLayout){
+   const promos=context.promotionControl??'<a class="market-chip market-promotions-link" href="promotions.html">Promotions</a>';
+   const actions=(context.componentControls||'')+promos;
    const top=allModels+subcategories+groupButtons(list.filter(group=>group[0]!=='power'),state)+actions;
    return {main:'<div class="wep-filter-top" aria-label="Equipment filters">'+top+'</div>'+groupChoices(context,selected)};
   }
@@ -234,7 +234,7 @@
   const secondRow=specButtons||power?'<div class="wep-filter-top wep-category-toolbar wep-filter-specs">'+(specButtons?'<div class="wep-category-specifications" role="group" aria-label="Specifications">'+specButtons+'</div>':'')+power+'</div>':'';
   const clear='<button type="button" class="market-chip" data-compact-action="clear" aria-label="Clear category filters">Clear</button>';
   return {
-   main:'<div class="wep-filter-top wep-category-toolbar"><div class="wep-category-subcategories" role="group" aria-label="Subcategories">'+clear+subcategories+series.button+promos+'</div>'+factoryOptionButtons(context)+'</div>'+secondRow+(series.choices||groupChoices(context,selected?.[5]?selected:null)),
+   main:'<div class="wep-filter-top wep-category-toolbar"><div class="wep-category-subcategories" role="group" aria-label="Subcategories">'+clear+subcategories+series.button+'</div>'+factoryOptionButtons(context)+'</div>'+secondRow+(series.choices||groupChoices(context,selected?.[5]?selected:null)),
    extra:standard.length?'<div class="wep-filter-top" role="group" aria-label="Equipment filters">'+groupButtons(standard,state)+'</div>'+groupChoices(context,standard.includes(selected)?selected:null):''
   };
  }
