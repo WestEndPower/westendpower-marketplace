@@ -43,6 +43,11 @@
   try{const url=new URL(clean(tool.marketplaceRow?.ProductURL||tool.productUrl||f.productUrl));if(['http:','https:'].includes(url.protocol))product=url.href;}catch{}
   const build=new URL(equipment?.buildUrl(f,context)||packages?.buildUrl(f,context)||paymentSelectionUrl(f));build.pathname=build.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');
   const viewSku=build.searchParams.get('sku')||v.sku||displaySku;
+  const assemblyRow=(f.variants||[]).find(variant=>variant.sku===viewSku)?.marketplaceRow||v.marketplaceRow;
+  const assemblyFee=Number(clean(assemblyRow?.AssemblyAmount).replace(/[$,]/g,''));
+  const assemblyOption=clean(assemblyRow?.AssemblyOption).toUpperCase();
+  const assemblyNote=Number.isFinite(assemblyFee)&&assemblyFee>0&&(assemblyOption==='T'||assemblyOption==='F')
+   ? '<small class="market-assembly-fee">'+escape((assemblyOption==='T'?'Optional dealer installation: ':'Required assembly: ')+context.money(assemblyFee)+' per item')+'</small>':'';
   const gas=!component&&/\b(?:gas|gasoline|petrol)\b/i.test(f.power);
   const tagParams=new URLSearchParams({brand:f.brand,sku:(gas?viewSku:displaySku)||tool.sku||'',selected:viewSku});
   const cardOptions=build.searchParams.get('cardOptions');
@@ -78,7 +83,7 @@
    '</section>'+
    (specs.length?'<dl class="market-specs market-card-side-specs" tabindex="0" aria-label="Product specifications">'+specs.map(([label,value])=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd></div>').join('')+'</dl>':'<div class="market-empty-specs" aria-hidden="true"></div>')+
    '</div>'+(window.WestEndPackagePricing?.warranty(tool.marketplaceRow||{})||'<div class="market-card-warranty" aria-hidden="true"></div>')+'<section class="market-buy">'+
-    '<div class="market-price-lines">'+(packageMarkup??choices.map(choice=>pricePanel(choice.label,choice.v,choice.isPackage,f,choice.variants,true)).join(''))+dealerPicker+'</div>'+
+    '<div class="market-price-lines">'+(packageMarkup??choices.map(choice=>pricePanel(choice.label,choice.v,choice.isPackage,f,choice.variants,true)).join(''))+assemblyNote+dealerPicker+'</div>'+
     '<div class="market-card-action-row">'+showroomAction+'<label class="market-compare-detail" title="Compare this product"><input type="checkbox" data-compare="'+escape(f.key)+'" '+(state.compare.has(f.key)?'checked':'')+'> <span>Compare</span></label>'+
     (battery?'<a href="'+escape(runtime.href)+'" title="View run and charge times" data-wep-runtime-brand="'+escape(f.brand)+'" data-wep-runtime-sku="'+escape(tool.sku)+'">Run Times</a>':'')+
     (dealer?packages?.actions(f,context,build.href)||'':component?'<button type="button" data-component-add="'+escape(f.key)+'" aria-label="Add selected component to cart">🛒 Add</button>':equipment?.actions(f,context)||window.WestEndPackagePricing?.actions(f,context)||'')+

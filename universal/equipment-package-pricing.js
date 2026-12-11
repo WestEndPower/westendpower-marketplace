@@ -140,7 +140,11 @@
  function cartRows(e){
   const {f,c,m,s}=e,config=configuration(m,s,c),q=c.selectedPriceQuantity(f);if(config.error)throw Error(config.error);
   const signature=config.parts.map(p=>key(p.row.SKU)+'*'+p.quantity).sort().join('|'),packageId=key(f.brand)+':'+clean(m.tool.sku)+':card:'+encodeURIComponent(JSON.stringify([key(f.brand),key(m.tool.sku),'',signature]));
-  const make=(row,type,quantity,price)=>({brandId:key(f.brand),type,sku:clean(row.SKU),quantity,productName:clean(row.Description||row.Model||row.SKU),description:'',itemPrice:price,shipping:null,packageId,equipmentSku:clean(m.tool.sku),inventoryId:'',quoteStockChoice:'orderable',assemblyOption:clean(row.AssemblyOption),assemblyAmount:num(row.AssemblyAmount),setupSelected:clean(row.AssemblyOption).toUpperCase()==='F',setupAmount:clean(row.AssemblyOption).toUpperCase()==='F'?num(row.AssemblyAmount):0,cardConfiguration:true});
+  const make=(row,type,quantity,price)=>{
+   const assemblyOption=clean(row.AssemblyOption).toUpperCase(),assemblyAmount=num(row.AssemblyAmount);
+   const setupSelected=assemblyOption==='F'||(assemblyOption==='T'&&assemblyAmount>0);
+   return {brandId:key(f.brand),type,sku:clean(row.SKU),quantity,productName:clean(row.Description||row.Model||row.SKU),description:'',itemPrice:price,shipping:null,packageId,equipmentSku:clean(m.tool.sku),inventoryId:'',quoteStockChoice:'orderable',assemblyOption,assemblyAmount,setupSelected,setupAmount:setupSelected?assemblyAmount:0,cardConfiguration:true};
+  };
   const rows=[{...make({...m.tool.marketplaceRow,SKU:m.tool.sku,Description:m.tool.description},'tool',q,m.tool.price),description:config.parts.map(p=>p.row.Description).join(' · ')},...config.parts.map(p=>({...make(p.row,p.type,p.quantity*q,c.currentPrice(p.row)),packageComponent:true,autoRequiredComponent:!!p.required,perToolQuantity:p.quantity}))];
   if(rows.some(p=>!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>99||!(p.itemPrice>0)))throw Error('Please reduce the quantity or confirm package pricing.');return rows;
  }
