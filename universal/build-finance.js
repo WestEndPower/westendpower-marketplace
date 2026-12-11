@@ -127,13 +127,14 @@
   highlightPayment();
  }
  function writeDraft(){
-  const installationFees=Object.fromEntries([...app.querySelectorAll('.setup-choice')].map(choice=>[choice.dataset.installType+':'+choice.dataset.installSku,Number(choice.dataset.installFee)]));
-  sessionStorage.setItem(draftKey(),JSON.stringify({...state(),installationFees,paymentConfirmed,updated:Date.now()}));
+  const choices=[...app.querySelectorAll('.setup-choice')],snapshot=state();
+  const installationFees=Object.fromEntries(choices.map(choice=>[choice.dataset.installType+':'+choice.dataset.installSku,Number(choice.dataset.installFee)]));
+  const confirmed=new Set(choices.filter(choice=>choice.dataset.installChoiceConfirmed==='true').map(choice=>choice.dataset.installType+':'+choice.dataset.installSku));
+  const items=snapshot.items.map(item=>confirmed.has(item.type+':'+item.sku)?{...item,setupChoiceConfirmed:true}:item);
+  sessionStorage.setItem(draftKey(),JSON.stringify({...snapshot,items,installationFees,paymentConfirmed,updated:Date.now()}));
  }
  function restoreInstallation(choice,item,savedFee){
-  if(!choice||typeof item.setupSelected!=='boolean')return;
-  if(savedFee!==undefined&&Number(choice.dataset.installFee)!==Number(savedFee)){choice.checked=choice.defaultChecked;return;}
-  choice.checked=item.setupSelected;
+  if(choice)window.WEPBuildInstallation.restore(choice,item,Number(choice.dataset.installFee),savedFee);
  }
  function remember(){if(departing||cartPaused)return;updatePaymentSelection();try{writeDraft();}catch(_){}}
  function publishItemized(quote=null,message=""){window.dispatchEvent(new CustomEvent("wep:build-pricing",{detail:{quote,message}}));}
@@ -1148,7 +1149,7 @@
    const qty=app.querySelector('#equipment-qty');if(qty)qty.value=String(main?.quantity||1);
    for(const choice of app.querySelectorAll('.setup-choice')){
     const saved=rows.find(row=>row.type===choice.dataset.installType&&clean(row.sku)===clean(choice.dataset.installSku));
-    if(saved)restoreInstallation(choice,saved,saved.assemblyAmount??saved.setupAmount);else choice.checked=choice.defaultChecked;
+    if(saved)restoreInstallation(choice,saved,saved.assemblyAmount??saved.setupAmount);else{choice.checked=choice.defaultChecked;delete choice.dataset.installChoiceConfirmed;}
    }
    stockChoices.clear();
    if(!main){paymentConfirmed=false;preferred='';paymentSelect.value='';checkoutPending=false;checkoutRefreshPending=false;}
