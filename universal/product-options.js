@@ -463,7 +463,7 @@ function addPackageToCart(){
   const c=[...document.querySelectorAll('.option-check')].find(c=>c.dataset.sku===row.sku&&c.dataset.type===row.type);
   // Keep the pricing choice when editing the same quantity; current inventory is rechecked on return.
   const previous=previousPackage.find(old=>old.type===row.type&&old.sku===row.sku&&Number(old.quantity)===row.qty);
-  cart.push({...(row.type==='tool'&&factoryKit?listedKitBreakdown(row.qty):{}),autoRequiredComponent:c?.dataset.wepAutoRequired==='true',autoRecommendedComponent:optionRecommendationState()?.automatic.has(row.type+':'+clean(row.sku).toUpperCase())||false,inventoryId:window.WEPBuildInventorySelection?.(row.type,row.sku,row.qty)??previous?.inventoryId??'',quoteStockChoice:(window.WEPBuildInventorySelection?.(row.type,row.sku,row.qty)??previous?.inventoryId)?'stock':'orderable',brandId:selectedBrand.toUpperCase(),packageId:group,equipmentSku:sku,type:row.type,sku:row.sku,quantity:row.qty,productName:row.type==='tool'?(clean(selectedProduct.Description)||clean(selectedProduct.Model)||sku):c.dataset.name,itemPrice:row.type==='tool'?currentPrice(selectedProduct):Number(c.dataset.price),assemblyOption:row.type==='tool'?assemblyCode(selectedProduct):c.dataset.setupOption,assemblyAmount:row.type==='tool'?assemblyAmount(selectedProduct):Number(c.dataset.setup||0),setupSelected:row.setupSelected,setupAmount:row.setupSelected?(row.type==='tool'?assemblyAmount(selectedProduct):Number(c.dataset.setup||0)):0,shipping:null});
+  cart.push({...(row.type==='tool'&&factoryKit?listedKitBreakdown(row.qty):{}),autoRequiredComponent:c?.dataset.wepAutoRequired==='true',autoRecommendedComponent:optionRecommendationState()?.automatic.has(row.type+':'+clean(row.sku).toUpperCase())||false,inventoryId:window.WEPBuildInventorySelection?.(row.type,row.sku,row.qty)??previous?.inventoryId??'',quoteStockChoice:(window.WEPBuildInventorySelection?.(row.type,row.sku,row.qty)??previous?.inventoryId)?'stock':'orderable',brandId:selectedBrand.toUpperCase(),packageId:group,equipmentSku:sku,type:row.type,sku:row.sku,quantity:row.qty,productName:row.type==='tool'?(clean(selectedProduct.Description)||clean(selectedProduct.Model)||sku):c.dataset.name,itemPrice:row.type==='tool'?currentPrice(selectedProduct):Number(c.dataset.price),assemblyOption:row.type==='tool'?assemblyCode(selectedProduct):c.dataset.setupOption,assemblyAmount:row.type==='tool'?assemblyAmount(selectedProduct):Number(c.dataset.setup||0),setupSelected:row.setupSelected,setupChoiceConfirmed:setupChoice(row.type,row.sku)?.dataset.installChoiceConfirmed==='true',setupAmount:row.setupSelected?(row.type==='tool'?assemblyAmount(selectedProduct):Number(c.dataset.setup||0)):0,shipping:null});
  });
  buildStorage.setItem('wepCart',JSON.stringify(cart));
  renderSavedCartSubtotal();
@@ -554,6 +554,7 @@ function renderBuildPackageReview(quote=null,message=""){
  container.querySelectorAll('[data-review-install-type]').forEach(input=>input.addEventListener('change',()=>{
   const choice=setupChoice(input.dataset.reviewInstallType,input.dataset.reviewInstallSku);
   if(!choice)return;
+  choice.dataset.installChoiceConfirmed='true';
   choice.checked=input.checked;
   choice.dispatchEvent(new Event('change',{bubbles:true}));
  }));
@@ -565,16 +566,21 @@ window.addEventListener('wep:build-pricing',event=>{
 
 // WEP_OPTION_INSTALL_DEFAULT_V1
 function restoreOptionInstallation(choice,row,currentFee){
- if(!choice)return;
  const savedFee=Number(row.assemblyAmount??row.setupAmount??0);
- // New controls already start checked. A stale no-charge cart entry must not
- // turn off installation when a fee is subsequently added to the workbook.
- if(currentFee>0&&(!Number.isFinite(savedFee)||savedFee!==currentFee||row.cardConfiguration===true)){
-  choice.checked=true;
- }else if(typeof row.setupSelected==='boolean'){
-  choice.checked=row.setupSelected;
- }
+ restoreInstallation(choice,row,currentFee,savedFee);
 }
+function restoreInstallation(choice,row,currentFee,savedFee){
+ if(!choice||typeof row.setupSelected!=='boolean')return;
+ // Older Billy Goat builds saved unchecked defaults and actual opt-outs identically.
+ const legacyDefault=selectedBrand==='billygoat'&&!window.WEPCustomerBuild&&!window.WEPDealerOrderEdit?.storage
+  &&!row.setupSelected&&row.setupChoiceConfirmed!==true;
+ const matchesFee=savedFee===undefined||Number(savedFee)===currentFee;
+ const restore=matchesFee&&!row.cardConfiguration&&!legacyDefault;
+ choice.checked=restore?row.setupSelected:choice.defaultChecked;
+ if(restore&&row.setupChoiceConfirmed===true)choice.dataset.installChoiceConfirmed='true';
+ else delete choice.dataset.installChoiceConfirmed;
+}
+window.WEPBuildInstallation={restore:restoreInstallation};
 function wireSummary(basePrice){
  const checks=[...document.querySelectorAll('.option-check')];
  if(quoteEnabled()){
@@ -621,7 +627,10 @@ function wireSummary(basePrice){
   if(check?.checked&&check.dataset.wepRecommended==='true')optionRecommendationState()?.change(check.dataset.type+':'+clean(check.dataset.sku).toUpperCase(),true);
   recalc();
  }));
- document.querySelectorAll('.setup-choice').forEach(c=>c.addEventListener('change',recalc));
+ document.querySelectorAll('.setup-choice').forEach(choice=>choice.addEventListener('change',event=>{
+  if(event.isTrusted)choice.dataset.installChoiceConfirmed='true';
+  recalc();
+ }));
  $('save-options').addEventListener('click',()=>{
   if(quoteEnabled()){try{addPackageToCart();}catch(e){$('options-message').textContent=e.message;}return;}
   const selected=checks.filter(c=>c.checked).map(c=>{const q=document.querySelector('[data-qty="'+CSS.escape(c.dataset.sku)+'"]');return {type:c.dataset.type,sku:c.dataset.sku,name:c.dataset.name,price:Number(c.dataset.price||0),setupSelected:optionSetupSelected(c),assemblyOption:c.dataset.setupOption,assemblyAmount:Number(c.dataset.setup||0),qty:Math.max(1,Number(q&&q.value)||1)}})
@@ -637,12 +646,12 @@ function restoreCardSelection(checks){
  try{
   const parts=JSON.parse(qs.get('cardOptions')),quantity=Number(qs.get('quantity')||1);
   if(!Array.isArray(parts)||parts.length>30||!Number.isInteger(quantity)||quantity<1||quantity>20)throw Error('Invalid card selection.');
-  const seen=new Set(),items=[{type:'tool',sku,quantity,setupSelected:mainSetupSelected()}];
+  const seen=new Set(),items=[{type:'tool',sku,quantity,setupSelected:mainSetupSelected(),setupChoiceConfirmed:setupChoice('tool',sku)?.dataset.installChoiceConfirmed==='true'}];
   for(const part of parts){
    if(!['battery','charger','accessory','attachment','part'].includes(part.type)||!Number.isInteger(part.quantity)||part.quantity<1||part.quantity*quantity>20)throw Error('Invalid component quantity.');
    const check=checks.find(c=>c.dataset.type===part.type&&c.dataset.sku===part.sku&&!c.disabled),id=part.type+':'+part.sku;
    if(!check||seen.has(id))throw Error('A selected component is no longer available for this tool.');seen.add(id);
-   items.push({type:part.type,sku:part.sku,quantity:part.quantity*quantity,setupSelected:optionSetupSelected(check)});
+   items.push({type:part.type,sku:part.sku,quantity:part.quantity*quantity,setupSelected:optionSetupSelected(check),setupChoiceConfirmed:setupChoice(part.type,part.sku)?.dataset.installChoiceConfirmed==='true'});
   }
   sessionStorage.setItem('wepBuildDraft:'+selectedBrand.toUpperCase()+':'+sku,JSON.stringify({brandId:selectedBrand.toUpperCase(),sku,items,paymentConfirmed:false,updated:Date.now()}));
   $('equipment-qty').value=quantity;
