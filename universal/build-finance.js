@@ -126,7 +126,16 @@
   if(button){button.textContent=paymentConfirmed?label:'Select Payment Option';button.setAttribute('aria-label',paymentConfirmed?'Selected payment: '+label+'. View all payment options.':'Select Payment Option');}
   highlightPayment();
  }
- function remember(){if(departing||cartPaused)return;updatePaymentSelection();try{sessionStorage.setItem(draftKey(),JSON.stringify({...state(),paymentConfirmed,updated:Date.now()}));}catch(_){}}
+ function writeDraft(){
+  const installationFees=Object.fromEntries([...app.querySelectorAll('.setup-choice')].map(choice=>[choice.dataset.installType+':'+choice.dataset.installSku,Number(choice.dataset.installFee)]));
+  sessionStorage.setItem(draftKey(),JSON.stringify({...state(),installationFees,paymentConfirmed,updated:Date.now()}));
+ }
+ function restoreInstallation(choice,item,savedFee){
+  if(!choice||typeof item.setupSelected!=='boolean')return;
+  if(savedFee!==undefined&&Number(choice.dataset.installFee)!==Number(savedFee)){choice.checked=choice.defaultChecked;return;}
+  choice.checked=item.setupSelected;
+ }
+ function remember(){if(departing||cartPaused)return;updatePaymentSelection();try{writeDraft();}catch(_){}}
  function publishItemized(quote=null,message=""){window.dispatchEvent(new CustomEvent("wep:build-pricing",{detail:{quote,message}}));}
  function showListedBuild(message,preserveOffers=false){
   publishItemized(null,message);
@@ -931,7 +940,7 @@
   const snapshot=selection();saveCurrentBuild();
   const identity=currentIdentity(),saved=cart().filter(row=>row.packageId===identity.brandId+':'+identity.sku);
   if(saved.length!==snapshot.items.length||snapshot.items.some(item=>!saved.some(row=>row.type===item.type&&row.sku===item.sku&&Number(row.quantity)===item.quantity&&row.setupSelected===item.setupSelected&&clean(row.inventoryId)===clean(item.inventoryId))))throw Error('Your quote could not be saved. Please try again.');
-  sessionStorage.setItem(draftKey(),JSON.stringify({...state(),paymentConfirmed,updated:Date.now()}));
+  writeDraft();
  };
  function removeEquipment(){
   const s=currentIdentity(),rows=cart(),remaining=rows.filter(row=>!(clean(row.brandId).toUpperCase()===s.brandId&&row.packageId===s.brandId+':'+s.sku));
@@ -997,7 +1006,11 @@
    zipInput.value=/^\d{5}$/.test(draft.zip)?draft.zip:'';
    const restored=draft.financeDownPayments?.[draft.brandId];if(validMoney(restored)&&Math.abs(restored*100-Math.round(restored*100))<.00001)customerDownPayment=restored;
    if(draft.paymentConfirmed===true){if(['cash','credit'].includes(draft.paymentMethod)){paymentSelect.value=draft.paymentMethod;paymentConfirmed=true;}else if(draft.paymentMethod==='finance'&&(draft.programId||draft.financeProgramIds?.[draft.brandId])){const id=draft.programId||draft.financeProgramIds[draft.brandId];preferred=id;paymentSelect.append(new Option('Selected financing','finance:'+id));paymentSelect.value='finance:'+id;paymentConfirmed=true;}}
-   for(const item of draft.items||[]){const input=item.type==='tool'?app.querySelector('#equipment-qty'):[...app.querySelectorAll('[data-qty]')].find(x=>x.dataset.qty===item.sku);const check=[...app.querySelectorAll('.option-check')].find(x=>x.dataset.type===item.type&&x.dataset.sku===item.sku);if(check&&!check.disabled)check.checked=true;if(input&&Number.isInteger(item.quantity)&&item.quantity>=1&&item.quantity<=20)input.value=item.quantity;const setup=[...app.querySelectorAll('.setup-choice')].find(x=>x.dataset.installType===item.type&&x.dataset.installSku===item.sku);if(setup)setup.checked=item.setupSelected===true;}
+   const savedRows=cart().filter(row=>row.packageId===draft.brandId+':'+draft.sku);
+   for(const item of draft.items||[]){const input=item.type==='tool'?app.querySelector('#equipment-qty'):[...app.querySelectorAll('[data-qty]')].find(x=>x.dataset.qty===item.sku);const check=[...app.querySelectorAll('.option-check')].find(x=>x.dataset.type===item.type&&x.dataset.sku===item.sku);if(check&&!check.disabled)check.checked=true;if(input&&Number.isInteger(item.quantity)&&item.quantity>=1&&item.quantity<=20)input.value=item.quantity;const setup=[...app.querySelectorAll('.setup-choice')].find(x=>x.dataset.installType===item.type&&x.dataset.installSku===item.sku);if(setup){
+    const saved=savedRows.find(row=>row.type===item.type&&row.sku===item.sku);
+    restoreInstallation(setup,item,draft.installationFees?.[item.type+':'+item.sku]??saved?.assemblyAmount??saved?.setupAmount);
+   }}
    // Unselected options are also restored, so a removed attachment stays removed.
    for(const c of app.querySelectorAll('.option-check'))if(!(draft.items||[]).some(x=>x.type===c.dataset.type&&x.sku===c.dataset.sku))c.checked=false;
    app.querySelector('#equipment-qty')?.dispatchEvent(new Event('input',{bubbles:true}));
@@ -1135,7 +1148,7 @@
    const qty=app.querySelector('#equipment-qty');if(qty)qty.value=String(main?.quantity||1);
    for(const choice of app.querySelectorAll('.setup-choice')){
     const saved=rows.find(row=>row.type===choice.dataset.installType&&clean(row.sku)===clean(choice.dataset.installSku));
-    choice.checked=saved?.setupSelected===true;
+    if(saved)restoreInstallation(choice,saved,saved.assemblyAmount??saved.setupAmount);else choice.checked=choice.defaultChecked;
    }
    stockChoices.clear();
    if(!main){paymentConfirmed=false;preferred='';paymentSelect.value='';checkoutPending=false;checkoutRefreshPending=false;}

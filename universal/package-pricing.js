@@ -203,7 +203,11 @@
   const components=config?(config.kit?config.extras||[]:config.parts):[];
   const identity=JSON.stringify([key(f.brand),key(v.sku),stock?.selectionId||'',signature(components)]);
   const packageId=key(f.brand)+':'+clean(v.sku)+':card:'+encodeURIComponent(identity);
-  const make=(row,type,quantity,price)=>({brandId:key(f.brand),type,sku:clean(row.SKU),quantity,productName:clean(row.Description||row.Model||row.SKU),description:'',itemPrice:price,shipping:null,packageId,equipmentSku:clean(v.sku),inventoryId:type==='tool'?stock?.selectionId||'':'',quoteStockChoice:type==='tool'&&stock?'stock':'orderable',assemblyOption:clean(row.AssemblyOption),assemblyAmount:number(row.AssemblyAmount),setupSelected:clean(row.AssemblyOption).toUpperCase()==='F',setupAmount:clean(row.AssemblyOption).toUpperCase()==='F'?number(row.AssemblyAmount):0,cardConfiguration:true});
+  const make=(row,type,quantity,price)=>{
+   const assemblyOption=clean(row.AssemblyOption).toUpperCase(),assemblyAmount=number(row.AssemblyAmount);
+   const setupSelected=assemblyOption==='F'||(assemblyOption==='T'&&assemblyAmount>0);
+   return {brandId:key(f.brand),type,sku:clean(row.SKU),quantity,productName:clean(row.Description||row.Model||row.SKU),description:'',itemPrice:price,shipping:null,packageId,equipmentSku:clean(v.sku),inventoryId:type==='tool'?stock?.selectionId||'':'',quoteStockChoice:type==='tool'&&stock?'stock':'orderable',assemblyOption,assemblyAmount,setupSelected,setupAmount:setupSelected?assemblyAmount:0,cardConfiguration:true};
+  };
   const tool=m&&config&&!config.kit?m.tool:v;
   const toolType=/^batteries$/i.test(f.category)?'battery':/^chargers$/i.test(f.category)?'charger':/^attachments?$/i.test(f.category)?'attachment':/^accessories$/i.test(f.category)?'accessory':/^parts$/i.test(f.category)?'part':'tool';
   const toolRow=make({...tool.marketplaceRow,SKU:tool.sku,Description:tool.description},toolType,q,config?.kit?config.parentPrice:tool.price);

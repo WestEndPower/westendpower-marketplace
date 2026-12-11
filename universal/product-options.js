@@ -67,7 +67,7 @@ function optionSetupSelected(c){return c.dataset.setupOption==='F'||(c.dataset.s
 function setupMarkup(x,type){
  const amount=assemblyAmount(x),code=assemblyCode(x);
  if(amount===0)return '<p class="note">Set-Up / Assembly Included</p>';
- if(code==='T')return '<label class="note"><input type="checkbox" class="setup-choice" data-install-type="'+esc(type)+'" data-install-sku="'+esc(x.SKU)+'" checked> Optional Dealer Installation: '+fmt(amount)+' per item</label>';
+ if(code==='T')return '<label class="note"><input type="checkbox" class="setup-choice" data-install-type="'+esc(type)+'" data-install-sku="'+esc(x.SKU)+'" data-install-fee="'+esc(amount)+'" checked> Optional Dealer Installation: '+fmt(amount)+' per item</label>';
  if(code==='F')return '<p class="note">Required Set-Up / Assembly: '+fmt(amount)+' per item</p><p class="note">Additional to item price. Added automatically.</p>';
  return '<p class="note">Dealer installation fee: '+fmt(amount)+' per item. Confirm with the store.</p>';
 }
@@ -129,7 +129,7 @@ function wireBuildPage(){
 }
 
 function currentPrice(x){return money(x.SalePrice)>0?money(x.SalePrice):money(x.MSRP)}
-function imageUrl(x){let v=clean(x.ImageURL).replace(/\\/g,'/');if(!v)return '';if(/^https?:\/\//i.test(v))return v;if(v.startsWith('/'))return v;v=v.replace(/^\.\//,'');if(/^brands\//i.test(v))return v;if(selectedBrand==='yanmar'&&/^images\//i.test(v))return v;return 'brands/'+selectedBrand+'/'+v}
+function imageUrl(x){let v=clean(x.ImageURL).replace(/\\/g,'/');if(!v)return '';if(/^https?:\/\//i.test(v))return v;if(v.startsWith('/'))return v;v=v.replace(/^\.\//,'');if(/^brands\//i.test(v))return v;if(['yanmar','billygoat'].includes(selectedBrand)&&/^images\//i.test(v))return v;return 'brands/'+selectedBrand+'/'+v}
 function img(x,alt){const src=imageUrl(x);return src?'<img src="'+esc(src)+'" alt="'+esc(alt)+'" loading="lazy">':'<div class="placeholder">Image Coming Soon</div>'}
 function stockMarkup(x){
  const name=clean(x.Description)||clean(x.Model)||clean(x.SKU);
@@ -566,11 +566,10 @@ window.addEventListener('wep:build-pricing',event=>{
 // WEP_OPTION_INSTALL_DEFAULT_V1
 function restoreOptionInstallation(choice,row,currentFee){
  if(!choice)return;
- const optionalComponent=['attachment','accessory','part'].includes(row.type);
  const savedFee=Number(row.assemblyAmount??row.setupAmount??0);
  // New controls already start checked. A stale no-charge cart entry must not
  // turn off installation when a fee is subsequently added to the workbook.
- if(optionalComponent&&currentFee>0&&(!Number.isFinite(savedFee)||savedFee!==currentFee)){
+ if(currentFee>0&&(!Number.isFinite(savedFee)||savedFee!==currentFee||row.cardConfiguration===true)){
   choice.checked=true;
  }else if(typeof row.setupSelected==='boolean'){
   choice.checked=row.setupSelected;
@@ -581,7 +580,7 @@ function wireSummary(basePrice){
  if(quoteEnabled()){
   try{
    const saved=JSON.parse(buildStorage.getItem('wepCart')||'[]').filter(row=>row.packageId===selectedBrand.toUpperCase()+':'+sku);
-   const main=saved.find(row=>row.type==='tool');if(main){$('equipment-qty').value=main.quantity;const choice=setupChoice('tool',sku);if(choice&&typeof main.setupSelected==='boolean')choice.checked=main.setupSelected;}
+   const main=saved.find(row=>row.type==='tool');if(main){$('equipment-qty').value=main.quantity;restoreOptionInstallation(setupChoice('tool',sku),main,assemblyAmount(selectedProduct));}
    saved.forEach(row=>{
     const check=checks.find(c=>c.dataset.type===row.type&&c.dataset.sku===row.sku);
     if(check&&!check.disabled){if(row.autoRequiredComponent===true)check.dataset.wepAutoRequired='true';check.checked=true;document.querySelector('[data-qty="'+CSS.escape(row.sku)+'"]').value=row.quantity;const choice=setupChoice(row.type,row.sku);restoreOptionInstallation(choice,row,Number(check.dataset.setup||0));}
