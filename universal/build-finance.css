@@ -15,7 +15,6 @@
 .wep-build-product-info>.note{font-size:12px;margin:4px 0}
 .wep-build-product-info .stock-details{font-size:12px}
 .wep-build-product-info .stock-details a{margin:3px 0}
-.wep-build-product-info .wep-spec-link{display:block;font-size:12px;margin-top:7px}
 .wep-build-product-info>label{font-size:13px}
 .wep-build-finance{min-width:0;background:#f1f7f1;border:1px solid #bfd0bf;border-radius:8px;padding:11px;color:#203a24}
 .wep-build-finance h3{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.03em}
@@ -44,7 +43,6 @@
 .wep-build-product-info{grid-column:1;grid-row:2}
 .wep-build-stock{grid-column:2;grid-row:2;min-width:0;padding:6px 0}
 .wep-build-stock label{display:block;margin:8px 0;font-size:13px}
-.wep-build-stock .wep-spec-link{display:inline-block;margin-top:6px;font-size:13px}
 .wep-build-stock .stock-details{font-size:12px}.wep-build-stock .stock-details a{display:block;margin:6px 0}
 .wep-build-delivery{grid-column:1/-1;background:#f3f4f3;border:1px solid #c6cdc7;border-radius:8px;padding:12px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:end}
 .wep-build-delivery h3{flex-basis:100%;font-size:14px;margin:0}
@@ -254,7 +252,6 @@
 }
 
 /* WEP_DELIVERY_CONTROLS_V19 */
-.wep-build-product-info>.wep-spec-link{display:block;font-size:13px;margin-top:8px}
 .wep-build-stock>#wep-empty-cart{display:block;margin:5px 0 8px;border:1px solid #a8b5aa;border-radius:5px;background:#fff;color:#273b2b;padding:6px 12px;font-size:12px;cursor:pointer}
 .wep-build-stock>#wep-undo-empty-cart{display:block;margin:4px 0;font-size:11px}
 .wep-build-stock>#wep-undo-empty-cart[hidden]{display:none!important}
@@ -280,7 +277,8 @@
 /* WEP_STACK_AVAILABILITY_AND_SPECS_V21 */
 .hero.wep-summary-hero>.wep-finance-hero-details{grid-template-columns:minmax(0,.8fr) minmax(150px,.95fr) minmax(240px,1.2fr);gap:12px 18px}
 .hero>.wep-finance-hero-details>.wep-build-product-info{grid-column:1;grid-row:2}
-.wep-build-quick-specs{grid-column:2;grid-row:2;min-width:0;padding:6px 0}
+.wep-build-quick-specs{grid-column:2;grid-row:2;min-width:0;align-self:start;max-height:190px;overflow-y:auto;scrollbar-gutter:stable;padding-inline-end:8px}
+.wep-build-quick-specs:focus-visible{outline:2px solid #176c34;outline-offset:2px}
 .wep-build-quick-specs[hidden]{display:none!important}
 .wep-build-quick-specs dl{margin:0}
 .wep-build-quick-specs dl>div{padding:7px 0;border-bottom:1px solid #dce5dd}
@@ -319,7 +317,7 @@
 .wep-build-finance>.wep-package-payment-previews{flex:initial;gap:9px}
 .wep-package-payment-card{padding:11px;min-height:0}
 .wep-package-payment-card.is-selected{padding:10px}
-.wep-build-quick-specs{padding:0}.wep-build-quick-specs dl>div{padding:5px 0}
+.wep-build-quick-specs{padding-block:0}.wep-build-quick-specs dl>div{padding:5px 0}
 @media(max-width:760px){.hero>.wep-finance-hero-details>.wep-build-heading{grid-column:1/-1;grid-row:1}.hero>.wep-finance-hero-details>.wep-build-fulfillment-stack{grid-column:1/-1;grid-row:3}.hero.wep-summary-hero>.wep-compact-actions{align-self:start}}
 @media(max-width:540px){.hero>.wep-finance-hero-details>.wep-build-fulfillment-stack{grid-column:1;grid-row:4}.hero:has(.wep-build-finance)>.media{height:170px}.hero:has(.wep-build-finance)>.media img{max-height:170px}}
 
