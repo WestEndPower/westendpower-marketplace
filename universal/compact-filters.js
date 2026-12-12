@@ -278,7 +278,11 @@
   }
  }
  function selectSubcategory(state,subcategory){
-  if(state.subcategory===subcategory)return;
+  if(state.subcategory===subcategory){
+   state.subcategory='';
+   open='';
+   return;
+  }
   state.subcategory=subcategory;
   state.seriesFilter='';state.modelFilter='';state.power='';state.use='';state.deck='';state.seriesOrEngine='';
   state.specFilters.clear();state.packageComponents.clear();state.hpRanges?.clear();

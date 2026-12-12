@@ -179,8 +179,12 @@ test('category pages show available workbook spec buttons before and after selec
  b.click({compactGroup:'spec:B11-Engine'});
  b.click({compactChoice:'spec:B11-Engine',value:'2-MIX'});
  assert.deepEqual([...b.state.specFilters.get('B11-Engine')],['2-MIX']);
+ assert.match(b.host.innerHTML,/data-value="Backpack" aria-pressed="true"/);
  b.click({compactChoice:'subcategory',value:'Backpack'});
- assert.equal(b.state.specFilters.size,1);
+ assert.equal(b.state.subcategory,'');
+ assert.match(b.host.innerHTML,/data-value="Backpack" aria-pressed="false"/);
+ assert.match(b.host.innerHTML,/data-compact-group="spec:B11-Speed"/);
+ assert.deepEqual([...b.state.specFilters.get('B11-Engine')],['2-MIX']);
 
  b.click({compactChoice:'subcategory',value:'Handheld'});
  assert.equal(b.state.subcategory,'Handheld');
