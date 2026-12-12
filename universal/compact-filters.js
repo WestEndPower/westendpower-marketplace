@@ -166,6 +166,7 @@
  function selectedOptionsMarkup(state){
   const choices=[];
   if(state.power)choices.push(['power',state.power,state.power,'Power Type']);
+  if(state.use)choices.push(['use',state.use,state.use,'Use']);
   if(state.seriesFilter)choices.push(['seriesFilter',state.seriesFilter,state.seriesFilter,'Series']);
   for(const [field,values] of state.specFilters){
    if(!isSpecButtonField(field))continue;
@@ -200,12 +201,15 @@
   const {state,categoryLayout}=context;
   const subcategories=subcategoryButtons(context);
   const showSpecs=!categoryLayout||state.subcategory||!subcategories||builderGroups(context).some(group=>group[5]&&state.specFilters?.get(group[5])?.size);
-  const list=builderGroups(context).filter(group=>{
+  const groupsInScope=builderGroups(context).filter(group=>{
    if(group[0]==='subcategory'||(categoryLayout&&['category','series'].includes(group[0]))||(group[5]&&!showSpecs))return false;
    const values=builderOptions(context,group,categoryLayout?'subcategory':'all'),selected=builderSelected(group,state);
    if(group[0]==='category')return values.length>1||(!values.length&&selected.length);
    return values.length||selected.length;
   });
+  const hasUse=categoryLayout&&groupsInScope.some(group=>group[0]==='use');
+  // The dedicated Use column takes precedence over a duplicate B-slot label.
+  const list=hasUse?groupsInScope.filter(group=>!group[5]||labelKey(group[1])!=='use'||builderSelected(group,state).length):groupsInScope;
   if(!list.some(group=>group[0]===open))open='';
   const selected=list.find(group=>group[0]===open);
   const allModels='<button type="button" class="market-chip'+(!state.seriesFilter&&!state.modelFilter&&!state.subcategory&&(!categoryLayout||!state.power)?' active':'')+'" data-compact-action="models">All Models</button>';
@@ -215,14 +219,14 @@
    const top=allModels+subcategories+groupButtons(list.filter(group=>group[0]!=='power'),state)+actions;
    return {main:'<div class="wep-filter-top" aria-label="Equipment filters">'+top+'</div>'+groupChoices(context,selected)};
   }
-  const specs=list.filter(group=>group[5]);
-  const standard=list.filter(group=>!group[5]&&group[0]!=='power');
-  const specButtons=groupButtons(specs,state);
+  const toolbar=list.filter(group=>group[0]==='use'||group[5]);
+  const standard=list.filter(group=>!group[5]&&!['use','power'].includes(group[0]));
+  const specButtons=groupButtons(toolbar,state);
   const power=primaryPowerButtons(context);
   const secondRow=specButtons||power?'<div class="wep-filter-top wep-category-toolbar wep-filter-specs">'+(specButtons?'<div class="wep-category-specifications" role="group" aria-label="Specifications">'+specButtons+'</div>':'')+power+'</div>':'';
   const clear='<button type="button" class="market-chip" data-compact-action="clear" aria-label="Clear category filters">Clear</button>';
   return {
-   main:'<div class="wep-filter-top wep-category-toolbar"><div class="wep-category-subcategories" role="group" aria-label="Subcategories">'+clear+subcategories+'</div>'+factoryOptionButtons(context)+'</div>'+secondRow+groupChoices(context,selected?.[5]?selected:null),
+   main:'<div class="wep-filter-top wep-category-toolbar"><div class="wep-category-subcategories" role="group" aria-label="Subcategories">'+clear+subcategories+'</div>'+factoryOptionButtons(context)+'</div>'+secondRow+groupChoices(context,toolbar.includes(selected)?selected:null),
    extra:standard.length?'<div class="wep-filter-top" role="group" aria-label="Equipment filters">'+groupButtons(standard,state)+'</div>'+groupChoices(context,standard.includes(selected)?selected:null):''
   };
  }
@@ -292,7 +296,7 @@
   if(removed){
    const {compactRemove:field,value}=removed.dataset,state=current.state;
    if(field==='package')state.packageComponents.delete(value);
-   else if(field==='power'||field==='seriesFilter')state[field]='';
+   else if(field==='power'||field==='use'||field==='seriesFilter')state[field]='';
    else{
     const values=state.specFilters.get(field);
     values?.delete(value);
