@@ -115,14 +115,14 @@
   if(memo)memo[key]=rows;
   return rows;
  }
- function builderOptions(context,group,scope=false){
-  const rows=scope?builderScope(context,scope==='all'):context.rows.filter(r=>context.matches(r,{[group[3]]:group[5]||true}));
+ function builderOptions(context,group,broadScope=false){
+  const rows=broadScope?builderScope(context,true):context.rows.filter(r=>context.matches(r,{[group[3]]:group[5]||true}));
   if(group[0]==='packages')return (context.packageGroups||[]).filter(g=>rows.some(r=>/^(T|TRUE|Y|YES|1)$/i.test(clean(r[g.field])))).map(g=>g.field);
   return unique(rows.map(group[4]));
  }
  function subcategoryButtons(context){
   const group=builderGroups(context).find(g=>g[0]==='subcategory');
-  const values=unique([...builderOptions(context,group,'all'),context.state.subcategory]);
+  const values=unique([...builderOptions(context,group,!context.categoryLayout),context.state.subcategory]);
   return values.map(value=>'<button type="button" class="market-chip'+(context.state.subcategory===value?' active':'')+'" data-compact-choice="subcategory" data-value="'+esc(value)+'" aria-pressed="'+(context.state.subcategory===value)+'">'+esc(value)+'</button>').join('');
  }
  function groupButtons(list,state){
@@ -146,9 +146,8 @@
  const powerOrder=['manual','electric','battery','gas','diesel','hybrid','kerosene','natural gas','propane','tow-behind'];
  function primaryUseAndPowerButtons(context,useValues){
   const rank=value=>{const index=powerOrder.indexOf(value.toLowerCase());return index<0?powerOrder.length:index;};
-  const {state,rows,matches}=context;
-  const available=rows.filter(row=>matches(row,{ignorePower:true,ignoreContext:true,ignoreSeries:true,ignoreModel:true}));
-  const values=unique([...available.map(row=>row.PowerType),state.power]).sort((a,b)=>rank(a)-rank(b)||collator.compare(a,b));
+  const {state}=context;
+  const values=unique([...builderOptions(context,groups[3]),state.power]).sort((a,b)=>rank(a)-rank(b)||collator.compare(a,b));
   const use=useValues.length?'<div role="group" aria-label="Use">'+useValues.map(value=>choiceButton('use',value,value,state.use===value)).join('')+'</div>':'';
   const power=values.length?'<div class="wep-category-power" role="group" aria-label="Power Type">'+values.map(value=>choiceButton('power',value,value,state.power===value)).join('')+'</div>':'';
   return use||power?'<div class="wep-category-primary">'+use+power+'</div>':'';
@@ -156,7 +155,8 @@
  function factoryOptionButtons(context){
   const selected=context.state.packageComponents||new Set();
   const fields=new Map();
-  for(const row of builderScope(context,false)){
+  for(const row of context.rows){
+   if(!context.matches(row,{}))continue;
    for(const field of Object.keys(row))if(isWorkbookFeature(field))fields.set(labelKey(factoryLabel(field)),field);
   }
   for(const field of selected)fields.set(labelKey(factoryLabel(field)),field);
@@ -204,7 +204,7 @@
   const useValues=categoryLayout?unique([...builderOptions(context,groups[1]),state.use]):[];
   const groupsInScope=builderGroups(context).filter(group=>{
    if(group[0]==='subcategory'||(categoryLayout&&['category','series','use','power'].includes(group[0])))return false;
-   const values=builderOptions(context,group,categoryLayout?'subcategory':'all'),selected=builderSelected(group,state);
+   const values=builderOptions(context,group,!categoryLayout),selected=builderSelected(group,state);
    if(group[0]==='category')return values.length>1||(!values.length&&selected.length);
    return values.length||selected.length;
   });
@@ -278,14 +278,7 @@
   }
  }
  function selectSubcategory(state,subcategory){
-  if(state.subcategory===subcategory){
-   state.subcategory='';
-   open='';
-   return;
-  }
-  state.subcategory=subcategory;
-  state.seriesFilter='';state.modelFilter='';state.power='';state.use='';state.deck='';state.seriesOrEngine='';
-  state.specFilters.clear();state.packageComponents.clear();state.hpRanges?.clear();
+  state.subcategory=state.subcategory===subcategory?'':subcategory;
   open='';
  }
  document.addEventListener('change',event=>{
