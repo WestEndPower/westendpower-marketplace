@@ -201,7 +201,7 @@ test('category pages show subcategories first and only their workbook spec butto
  assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"/);
 });
 
-test('mower categories keep Use and Deck Size in More filters beside the new category toolbar',()=>{
+test('mower categories show Use on the toolbar and keep Deck Size in More filters',()=>{
  const b=builderCompact();b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
  b.context.promotionControl='<label><input type="checkbox"> Promotions</label>';
  b.context.rows.splice(0,b.context.rows.length,{Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42'},{Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'});
@@ -211,14 +211,15 @@ test('mower categories keep Use and Deck Size in More filters beside the new cat
  assert.doesNotMatch(b.extraHost.innerHTML,/Promotions/);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="series"|Batteries &amp; Chargers/);
  assert.match(b.host.innerHTML,/aria-label="Power Type"><button[^>]+data-value="Gas"/);
- assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:use|deck|power)"/);
- for(const label of ['Use','Deck Size'])assert.ok(b.extraHost.innerHTML.includes(label),label);
- assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="(?:series|power)"/);
+ assert.match(b.host.innerHTML,/data-compact-group="use"/);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:deck|power)"/);
+ assert.match(b.extraHost.innerHTML,/Deck Size/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="(?:series|use|power)"/);
  assert.equal(b.details.hidden,false);
  b.click({compactChoice:'subcategory',value:'Zero-Turns'});
  b.click({compactGroup:'use'});
- assert.match(b.extraHost.innerHTML,/Residential/);
- assert.doesNotMatch(b.extraHost.innerHTML,/Commercial/);
+ assert.match(b.host.innerHTML,/Residential/);
+ assert.doesNotMatch(b.host.innerHTML,/Commercial/);
  b.click({compactChoice:'use',value:'Residential'});
  b.click({compactChoice:'subcategory',value:'Walk-Behind'});
  assert.equal(b.state.use,'');
@@ -433,4 +434,39 @@ test('category filters place factory options, specs, and spec choices in order a
  assert.equal(b.state.promoOnly,false);
  assert.equal(b.context.selectionHost.hidden,true);
  assert.doesNotMatch(b.host.innerHTML,/Clearing Width options/);
+});
+
+test('category toolbar uses the dedicated Use column across brands',()=>{
+ const b=builderCompact();
+ b.context.categoryLayout=true;
+ b.state.shopMode='equipment';
+ b.context.selectionHost={innerHTML:'',contains:()=>true};
+ b.context.rows[0].Use='Residential';
+ b.context.rows[0].BrandID='TORO';
+ Object.assign(b.context.rows[1],{Use:'Commercial',BrandID:'YANMAR','B11-Use':'Commercial'});
+ b.context.specGroups.push({field:'B11-Use',label:'Use'});
+ const matches=b.context.matches;
+ b.context.matches=(row,options)=>(!b.state.brand||row.BrandID===b.state.brand)&&matches(row,options);
+ b.context.changed=()=>{b.api.render(b.context);b.api.renderSelectedOptions(b.context.selectionHost,b.state);};
+ for(const generated of [false,true]){
+  b.context.generated=generated;
+  b.context.changed();
+  assert.match(b.host.innerHTML,/data-compact-group="use".*aria-label="Power Type"/);
+  assert.doesNotMatch(b.host.innerHTML,/spec:B11-Use/);
+  assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="use"/);
+ }
+ b.click({compactGroup:'use'});
+ assert.match(b.host.innerHTML,/data-compact-choice="use" data-value="Commercial"/);
+ assert.match(b.host.innerHTML,/data-compact-choice="use" data-value="Residential"/);
+ b.click({compactChoice:'use',value:'Commercial'});
+ assert.equal(b.state.use,'Commercial');
+ assert.match(b.context.selectionHost.innerHTML,/Remove Use: Commercial/);
+ b.click({compactRemove:'use',value:'Commercial'});
+ assert.equal(b.state.use,'');
+ b.state.brand='TORO';
+ b.context.changed();
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-choice="use" data-value="Commercial"/);
+ delete b.context.rows[0].Use;
+ b.context.changed();
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="use"/);
 });
