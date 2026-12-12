@@ -155,7 +155,7 @@ test('builder controls retain incompatible selected values for clearing, without
 });
 
 
-test('category pages show subcategories first and only their workbook spec buttons second',()=>{
+test('category pages show available workbook spec buttons before and after selecting a subcategory',()=>{
  const b=builderCompact();b.context.categoryLayout=true;b.context.componentControls='<button data-shop-mode="batteries">Batteries</button><button data-shop-mode="chargers">Chargers</button>';b.state.subcategory='';
  b.context.rows.push({Category:'Blowers',SubCategory:'Handheld',Series:'AK',Model:'BGA60',PowerType:'Battery',SortOrder:'1','B11-Speed':'160 mph'},{Category:'Blowers',SubCategory:'Walk-Behind',Series:'Force',Model:'F602X',PowerType:'Gas',SortOrder:'8'},{Category:'Trimmers',SubCategory:'Other type',Series:'FS',Model:'FS1',PowerType:'Gas'});
  b.context.specGroups[0]={field:'B11-Engine',label:'Engine'};
@@ -167,8 +167,11 @@ test('category pages show subcategories first and only their workbook spec butto
  assert.match(generated,/data-compact-choice="subcategory" data-value="Handheld"/);
  assert.match(generated,/data-value="Backpack"/);
  assert.match(generated,/data-value="Walk-Behind"/);
- assert.doesNotMatch(generated,/Other type|aria-label="Specifications"|data-compact-group="(?:subcategory|model|power)"/);
+ assert.match(generated,/aria-label="Specifications".*spec:B11-Engine.*spec:B11-Speed/);
+ assert.doesNotMatch(generated,/Other type|spec:B2-Drive|data-compact-group="(?:subcategory|model|power)"/);
  b.context.generated=false;b.api.render(b.context);assert.equal(b.host.innerHTML,generated);
+ b.click({compactGroup:'spec:B11-Speed'});
+ assert.match(b.host.innerHTML,/data-compact-choice="spec:B11-Speed" data-value="160 mph"/);
 
  b.click({compactChoice:'subcategory',value:'Backpack'});
  assert.match(b.host.innerHTML,/aria-label="Specifications".*data-compact-group="spec:B11-Engine"/);
@@ -198,10 +201,10 @@ test('category pages show subcategories first and only their workbook spec butto
  b.click({compactRemove:'seriesFilter',value:'AK'});assert.equal(b.state.seriesFilter,'');
  b.click({compactAction:'clear'});
  assert.equal(b.state.subcategory,'');assert.equal(b.state.seriesFilter,'');
- assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"/);
+ assert.match(b.host.innerHTML,/aria-label="Specifications".*spec:B11-Engine.*spec:B11-Speed/);
 });
 
-test('mower categories show Use on the toolbar and keep Deck Size in More filters',()=>{
+test('mower categories show direct Use choices beside Power Type and keep Deck Size in More filters',()=>{
  const b=builderCompact();b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
  b.context.promotionControl='<label><input type="checkbox"> Promotions</label>';
  b.context.rows.splice(0,b.context.rows.length,{Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42'},{Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'});
@@ -211,13 +214,12 @@ test('mower categories show Use on the toolbar and keep Deck Size in More filter
  assert.doesNotMatch(b.extraHost.innerHTML,/Promotions/);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="series"|Batteries &amp; Chargers/);
  assert.match(b.host.innerHTML,/aria-label="Power Type"><button[^>]+data-value="Gas"/);
- assert.match(b.host.innerHTML,/data-compact-group="use"/);
- assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:deck|power)"/);
+ assert.match(b.host.innerHTML,/wep-category-primary.*data-compact-choice="use".*aria-label="Power Type"/);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:deck|power|use)"/);
  assert.match(b.extraHost.innerHTML,/Deck Size/);
  assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="(?:series|use|power)"/);
  assert.equal(b.details.hidden,false);
  b.click({compactChoice:'subcategory',value:'Zero-Turns'});
- b.click({compactGroup:'use'});
  assert.match(b.host.innerHTML,/Residential/);
  assert.doesNotMatch(b.host.innerHTML,/Commercial/);
  b.click({compactChoice:'use',value:'Residential'});
@@ -444,6 +446,7 @@ test('category toolbar uses the dedicated Use column across brands',()=>{
  b.context.rows[0].Use='Residential';
  b.context.rows[0].BrandID='TORO';
  Object.assign(b.context.rows[1],{Use:'Commercial',BrandID:'YANMAR','B11-Use':'Commercial'});
+ b.context.rows[2].Use='Municipal';
  b.context.specGroups.push({field:'B11-Use',label:'Use'});
  const matches=b.context.matches;
  b.context.matches=(row,options)=>(!b.state.brand||row.BrandID===b.state.brand)&&matches(row,options);
@@ -451,11 +454,11 @@ test('category toolbar uses the dedicated Use column across brands',()=>{
  for(const generated of [false,true]){
   b.context.generated=generated;
   b.context.changed();
-  assert.match(b.host.innerHTML,/data-compact-group="use".*aria-label="Power Type"/);
+  assert.match(b.host.innerHTML,/aria-label="Use".*data-value="Commercial".*data-value="Municipal".*data-value="Residential".*aria-label="Power Type"/);
+  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="use"/);
   assert.doesNotMatch(b.host.innerHTML,/spec:B11-Use/);
   assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="use"/);
  }
- b.click({compactGroup:'use'});
  assert.match(b.host.innerHTML,/data-compact-choice="use" data-value="Commercial"/);
  assert.match(b.host.innerHTML,/data-compact-choice="use" data-value="Residential"/);
  b.click({compactChoice:'use',value:'Commercial'});
@@ -468,5 +471,5 @@ test('category toolbar uses the dedicated Use column across brands',()=>{
  assert.doesNotMatch(b.host.innerHTML,/data-compact-choice="use" data-value="Commercial"/);
  delete b.context.rows[0].Use;
  b.context.changed();
- assert.doesNotMatch(b.host.innerHTML,/data-compact-group="use"/);
+ assert.doesNotMatch(b.host.innerHTML,/aria-label="Use"|data-compact-choice="use"/);
 });

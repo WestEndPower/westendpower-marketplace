@@ -23,9 +23,10 @@
 
 #market-app .wep-category-toolbar{justify-content:space-between}
 #market-app .wep-category-toolbar>.wep-category-subcategories{justify-content:flex-start}
-#market-app .wep-category-toolbar>.wep-category-power,
+#market-app .wep-category-toolbar>.wep-category-primary,
 #market-app .wep-category-toolbar>.wep-category-factory{justify-content:flex-end;margin-inline-start:auto}
 #market-app .wep-category-toolbar>div{max-width:100%}
+#market-app .wep-category-primary>div{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:7px;max-width:100%}
 
 #market-app .wep-category-toolbar>.wep-category-specifications,
 #market-app .wep-category-toolbar ~ .wep-filter-options{justify-content:flex-start}
