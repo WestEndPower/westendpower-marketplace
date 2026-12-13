@@ -17,11 +17,14 @@ function actualPath(root, relative) {
   return parts.join('/');
 }
 
-function findCatalogImage(row, sourceRoot, root) {
+function findCatalogImage(row, sourceRoot, root, preference) {
   const sku = String(row.SKU || '').trim();
   const compactSku = sku.replace(/\s+US$/i, '').replace(/\s/g, '');
   const model = String(row.Model || '').trim();
-  for (const name of new Set([sku, compactSku, model, model.replace(/\s/g, '')])) {
+  const skuNames = [sku, compactSku];
+  const modelNames = [model, model.replace(/\s/g, '')];
+  const names = preference === 'MODEL' ? [...modelNames, ...skuNames] : [...skuNames, ...modelNames];
+  for (const name of new Set(names)) {
     if (!/^[A-Za-z0-9_. -]+$/.test(name)) continue;
     for (const directory of ['images/Products', 'images']) {
       const image = directory + '/' + name + '.jpg';
@@ -39,8 +42,11 @@ function syncStihlImages(rows, sourceFile, root, backupDirectory) {
   const jobs = new Map();
   const missing = new Set();
   for (const row of rows) {
-    let image = String(row.ImageURL || '').trim().replace(/\\/g, '/') ||
-      findCatalogImage(row, sourceRoot, root);
+    let image = String(row.ImageURL || '').trim().replace(/\\/g, '/');
+    const preference = image.toUpperCase();
+    if (!image || preference === 'SKU' || preference === 'MODEL') {
+      image = findCatalogImage(row, sourceRoot, root, preference);
+    }
     row.ImageURL = image;
     if (!image || /^(?:https?:)?\/\//i.test(image)) continue;
     image = image.replace(/^\.\//, '').replace(/^brands\/stihl\//i, '');

@@ -31,6 +31,10 @@ test('STIHL publish preserves image links and finds JPGs by exact SKU, compact S
     { SKU: '2345 678 9012', ImageURL: 'https://example.com/photo.jpg' },
     { SKU: '4811 011 1513 US', Model: 'BGE 61' },
     { SKU: '4811 011 1540 US', Model: 'BGE 71', ImageURL: 'images/Products/BGE71.jpg' },
+    { SKU: '4811 011 1541 US', Model: 'BGE 71', ImageURL: ' model ' },
+    { SKU: '4811 011 1542 US', Model: 'BGE 71', ImageURL: 'SKU' },
+    { SKU: '4811 011 1543 US', Model: 'BGE 71', ImageURL: 'SKU' },
+    { SKU: '4811 011 1544 US', Model: 'No Photo', ImageURL: 'Model' },
   ]));
   write(root, 'brands/stihl/data/products.csv', encode(productHeaders, []));
   write(source, 'data/attachments.csv', encode(['SKU', 'BrandID'], [
@@ -45,17 +49,23 @@ test('STIHL publish preserves image links and finds JPGs by exact SKU, compact S
   write(source, 'images/Products/BGE61.jpg', 'model only');
   write(source, 'images/Products/BGE71.jpg', 'linked model');
   write(source, 'images/48110111540.jpg', 'sku behind model link');
+  write(source, 'images/Products/48110111541.jpg', 'sku behind model preference');
+  write(source, 'images/Products/48110111542.jpg', 'preferred sku');
   write(source, 'images/Products/41802000471.JPG', 'attachment');
   write(root, 'brands/stihl/images/AS2US.jpg', 'published');
 
   const first = sync(options);
-  assert.equal(first.imageCount, 4);
+  assert.equal(first.imageCount, 5);
   const read = name => parse(fs.readFileSync(path.join(root, 'brands/stihl/data', name + '.csv'), 'utf8')).rows;
   assert.deepEqual(read('products').map(row => row.ImageURL), [
     'brands/stihl/images/1234 567 8901 US.jpg',
     'https://example.com/photo.jpg',
     'brands/stihl/images/Products/BGE61.jpg',
     'brands/stihl/images/Products/BGE71.jpg',
+    'brands/stihl/images/Products/BGE71.jpg',
+    'brands/stihl/images/Products/48110111542.jpg',
+    'brands/stihl/images/Products/BGE71.jpg',
+    '',
   ]);
   assert.deepEqual(read('attachments').map(row => [row.SKU, row.ImageURL]), [
     ['4180 200 0471 US', 'brands/stihl/images/Products/41802000471.JPG'],

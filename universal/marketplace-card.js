@@ -16,19 +16,31 @@
   return '<div class="market-offer-row market-savings-banner"><div class="market-offer-promo"><strong>'+escape(heading)+'</strong>'+(end?'<small>'+escape(end)+'</small>':'')+'</div></div>';
  }
  const photoComingSoon='Coming Soon';
- function stihlSkuPhoto(brand,sku){
-  if(clean(brand).toUpperCase()!=='STIHL')return '';
-  const normalized=clean(sku).replace(/\s/g,'').replace(/US$/i,'');
-  return /^[a-z0-9-]+$/i.test(normalized)?'brands/stihl/images/Products/'+normalized+'.jpg':'';
+ function stihlPhotoPath(name){
+  return /^[a-z0-9_.-]+$/i.test(name)?'brands/stihl/images/Products/'+name+'.jpg':'';
+ }
+ function photoCandidates(f,tool,component){
+  const rowImage=tool.marketplaceRow?.ImageURL;
+  if(component||clean(f.brand).toUpperCase()!=='STIHL'){
+   const explicit=clean(rowImage)||clean(f.image);
+   return explicit?[explicit]:[];
+  }
+  const explicit=clean(rowImage??f.image);
+  const preference=explicit.toUpperCase();
+  const sku=stihlPhotoPath(clean(tool.sku).replace(/\s/g,'').replace(/US$/i,''));
+  const model=stihlPhotoPath(clean(tool.marketplaceRow?.Model||tool.model||f.model).replace(/\s/g,''));
+  const automatic=preference==='MODEL'?[model,sku]:[sku,model];
+  const options=preference==='SKU'||preference==='MODEL'?automatic:[explicit,...automatic];
+  return [...new Set(options.filter(Boolean))];
  }
  // The responsive image handler retries its original first on the document.
  window.addEventListener?.('error',event=>{
   const photo=event.target;
   if(photo?.tagName!=='IMG'||!photo.hasAttribute('data-wep-card-photo')||photo.dataset.wepOriginalImage)return;
   const link=photo.parentElement;
-  const retry=photo.dataset.wepSkuPhoto;
+  const [retry,...remaining]=(photo.dataset.wepPhotoRetries||'').split('|');
   if(retry){
-   delete photo.dataset.wepSkuPhoto;
+   photo.dataset.wepPhotoRetries=remaining.join('|');
    photo.src=retry;
    return;
   }
@@ -81,14 +93,11 @@
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
-  const explicitImage=clean(tool.marketplaceRow?.ImageURL)||clean(f.image);
-  const skuImage=component?'':stihlSkuPhoto(f.brand,tool.sku);
-  const image=explicitImage||skuImage;
+  const [image,...retryImages]=photoCandidates(f,tool,component);
   const imageAttributes=image?window.WEPResponsiveImages?.attributes(image)||'':'';
   const imageLoading=context.imagePriority==='high'?'loading="eager" fetchpriority="high" decoding="async"':'loading="lazy" decoding="async"';
-  const retryImage=image&&image===explicitImage&&image!==skuImage?skuImage:'';
   const imageMarkup=image?'<img data-wep-card-photo src="'+escape(image)+'" alt="'+escape(heading)+'" '+imageLoading+' '+imageAttributes+
-   (retryImage?' data-wep-sku-photo="'+escape(retryImage)+'"':'')+'>':'';
+   (retryImages.length?' data-wep-photo-retries="'+escape(retryImages.join('|'))+'"':'')+'>':'';
   const photoMarkup=imageMarkup+'<span class="wep-card-photo-label"'+(image?' hidden':'')+'>'+photoComingSoon+'</span>';
   const packageSelected=/kit|package/i.test(v.type);
   const choices=dealer?[]:selectedStock(f)?[{label:packageSelected?'Package:':'MSRP:',v,variants:[v],isPackage:packageSelected}]:priceChoices(f);
