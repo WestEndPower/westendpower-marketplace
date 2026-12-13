@@ -6,6 +6,43 @@ test('only a prioritized card requests eager loading; remaining cards stay lazy 
  const first=window.WestEndMarketplaceCard.render(f,{...c,imagePriority:'high'});assert.match(first,/<img[^>]*loading="eager" fetchpriority="high" decoding="async"/);
  const later=window.WestEndMarketplaceCard.render(f,{...c,imagePriority:'auto'});assert.match(later,/<img[^>]*loading="lazy" decoding="async"/);assert.doesNotMatch(later,/fetchpriority="high"/);
 });
+test('equipment cards use explicit and STIHL SKU photos before showing the covered placeholder',()=>{
+ let onError;
+ const window={addEventListener:(name,listener)=>{if(name==='error')onError=listener;}};
+ vm.runInNewContext(fs.readFileSync('universal/marketplace-card.js','utf8'),{window,document:{},URL,URLSearchParams});
+ const sku='WB17 011 8300 US',skuPhoto='brands/stihl/images/Products/WB170118300.jpg',covered='images/covered-equipment.webp';
+ const v={sku,description:'Equipment',marketplaceRow:{ImageURL:'images/manual.jpg'}};
+ const family={key:'A',brand:'STIHL',power:'Gas',category:'Mowers',variants:[v]};
+ const c={selectedPriceVariant:()=>v,selectedStock:()=>null,priceChoices:()=>[],stockHeaderMarkup:()=>'',sawHeaderBars:()=>'',cardFinanceMarkup:()=>'',paymentSelectionUrl:()=> 'https://example.test/product-options.html',promoInfo:()=>null,state:{compare:new Set()}};
+ const render=()=>window.WestEndMarketplaceCard.render(family,c);
+ assert.ok(render().includes('src="images/manual.jpg"'));
+ assert.ok(render().includes('data-wep-sku-photo="'+skuPhoto+'"'));
+ const classes=new Set(),label={hidden:true,textContent:'Photo Coming Soon'};
+ let linkName='View product details for Equipment';
+ const link={classList:{contains:name=>classes.has(name),add:name=>classes.add(name)},querySelector:()=>label,getAttribute:()=>linkName,setAttribute:(_,value)=>{linkName=value;}};
+ const photo={tagName:'IMG',hasAttribute:()=>true,dataset:{wepSkuPhoto:skuPhoto,wepOriginalImage:'images/manual.jpg'},parentElement:link,src:'images/broken-responsive.webp'};
+ onError({target:photo});
+ assert.equal(photo.src,'images/broken-responsive.webp');
+ delete photo.dataset.wepOriginalImage;
+ onError({target:photo});
+ assert.equal(photo.src,skuPhoto);
+ assert.equal(label.hidden,true);
+ onError({target:photo});
+ assert.equal(photo.src,covered);
+ assert.equal(label.hidden,false);
+ assert.match(linkName,/Photo Coming Soon$/);
+ onError({target:photo});
+ assert.equal(photo.hidden,true);
+
+ delete v.marketplaceRow.ImageURL;
+ assert.ok(render().includes('src="'+skuPhoto+'"'));
+ family.brand='TORO';
+ assert.ok(render().includes('src="'+covered+'"'));
+ assert.match(render(),/class="wep-card-photo-label">Photo Coming Soon<\/span>/);
+ v.marketplaceRow.ReleaseStatus='Coming Soon';
+ assert.ok(render().includes('src="'+covered+'"'));
+ assert.match(render(),/class="wep-card-photo-label">New Model Coming Soon<\/span>/);
+});
 for(const file of ['universal/marketplace.js','shop-by-product.html','shop-by-brand.html'])test(file+': priority follows the first filtered result after selections change',()=>{
  const source=fs.readFileSync(file,'utf8'),start=source.indexOf('  function card(f){'),end=source.indexOf('    const first=selectedPriceVariant(f)',start);
  let received;const box={window:{WestEndMarketplaceCard:{render:(_f,c)=>received=c}},DATA:{filtered:[{key:'A'},{key:'B'}]},state:{}};

@@ -19,6 +19,10 @@
 .market-card.wep-blended-card .market-image-wrap{height:190px!important;min-height:0!important;border:1px solid #d3dad4;border-radius:7px;overflow:hidden;position:relative}
 .market-card.wep-blended-card .market-image{height:100%!important;min-height:0!important;display:flex;align-items:center;justify-content:center;padding:46px 10px 8px!important;background:#fff}
 .market-card.wep-blended-card .market-image img{max-width:100%;width:100%;height:132px!important;object-fit:contain;margin:0}
+.market-card.wep-blended-card .market-image.wep-card-photo-placeholder{flex-direction:column;gap:4px}
+.market-card.wep-blended-card .wep-card-photo-placeholder img{flex:1 1 auto;min-height:0}
+.market-card.wep-blended-card .wep-card-photo-label{flex:none;text-align:center;font-weight:700;font-size:13px;line-height:1.15;color:#303641}
+.market-card.wep-blended-card .market-image [hidden]{display:none!important}
 .market-card.wep-blended-card .market-detail-actions{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;padding:0}
 .market-card.wep-blended-card .market-product-details{font:700 12px/1.3 Arial;padding:7px 8px;min-width:0;border:1px solid #a9b6ac;border-radius:5px;background:white;color:#245b34;text-decoration:none;display:inline-flex;align-items:center;gap:5px}
 .market-card.wep-blended-card .market-product-details input{width:17px;height:17px;margin:0}

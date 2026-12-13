@@ -15,6 +15,34 @@
   const heading=promo.type==='rebate'?amount+' Rebate':'Save '+amount,end=expiration(promo.end);
   return '<div class="market-offer-row market-savings-banner"><div class="market-offer-promo"><strong>'+escape(heading)+'</strong>'+(end?'<small>'+escape(end)+'</small>':'')+'</div></div>';
  }
+ const coveredEquipment='images/covered-equipment.webp';
+ function stihlSkuPhoto(brand,sku){
+  if(clean(brand).toUpperCase()!=='STIHL')return '';
+  const normalized=clean(sku).replace(/\s/g,'').replace(/US$/i,'');
+  return /^[a-z0-9-]+$/i.test(normalized)?'brands/stihl/images/Products/'+normalized+'.jpg':'';
+ }
+ // The responsive image handler retries its original first on the document.
+ window.addEventListener?.('error',event=>{
+  const photo=event.target;
+  if(photo?.tagName!=='IMG'||!photo.hasAttribute('data-wep-card-photo')||photo.dataset.wepOriginalImage)return;
+  const link=photo.parentElement;
+  if(link.classList.contains('wep-card-photo-placeholder')){
+   photo.hidden=true;
+   return;
+  }
+  const retry=photo.dataset.wepSkuPhoto;
+  if(retry){
+   delete photo.dataset.wepSkuPhoto;
+   photo.src=retry;
+   return;
+  }
+  const label=link.querySelector('.wep-card-photo-label');
+  link.classList.add('wep-card-photo-placeholder');
+  label.hidden=false;
+  link.setAttribute('aria-label',link.getAttribute('aria-label')+' — '+label.textContent);
+  photo.alt='';
+  photo.src=coveredEquipment;
+ },true);
  const msrp=row=>Math.max(0,Number(clean(row?.MSRP).replace(/[$,]/g,''))||0);
  function render(f,context){
   const dealer=context.dealerOffer;
@@ -58,9 +86,16 @@
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
-  const image=clean(tool.marketplaceRow?.ImageURL)||f.image;
-  const imageAttributes=window.WEPResponsiveImages?.attributes(image)||'';
+  const explicitImage=clean(tool.marketplaceRow?.ImageURL)||clean(f.image);
+  const skuImage=component?'':stihlSkuPhoto(f.brand,tool.sku);
+  const upcoming=/^(?:new model )?coming soon$/i.test(clean(tool.marketplaceRow?.ReleaseStatus));
+  const image=upcoming?'':explicitImage||skuImage;
+  const imageAttributes=image?window.WEPResponsiveImages?.attributes(image)||'':'';
   const imageLoading=context.imagePriority==='high'?'loading="eager" fetchpriority="high" decoding="async"':'loading="lazy" decoding="async"';
+  const retryImage=image&&image===explicitImage&&image!==skuImage?skuImage:'';
+  const photoLabel=upcoming?'New Model Coming Soon':'Photo Coming Soon';
+  const photoMarkup='<img data-wep-card-photo src="'+escape(image||coveredEquipment)+'" alt="'+escape(image?heading:'')+'" '+imageLoading+' '+imageAttributes+
+   (retryImage?' data-wep-sku-photo="'+escape(retryImage)+'"':'')+'><span class="wep-card-photo-label"'+(image?' hidden':'')+'>'+photoLabel+'</span>';
   const packageSelected=/kit|package/i.test(v.type);
   const choices=dealer?[]:selectedStock(f)?[{label:packageSelected?'Package:':'MSRP:',v,variants:[v],isPackage:packageSelected}]:priceChoices(f);
   const specs=Object.entries(Object.values(v.specs||{}).some(clean)?v.specs:f.specs||{}).filter(([,value])=>clean(value));
@@ -79,7 +114,7 @@
   return '<article class="market-card wep-blended-card wep-restored-card" data-key="'+escape(f.key)+'" data-brand="'+escape(clean(f.brand).toUpperCase())+'">'+
    '<header class="market-card-head"><h3><strong class="market-card-title" title="'+escape(heading)+'">'+escape(heading)+'</strong><div class="wep-card-sku"><span>SKU: '+escape(displaySku)+(dealer||tool.chainsawBarTrial?'':sawHeaderBars(f))+'</span>'+stockHeaderMarkup(f,compact?v:tool,dealer)+'</div></h3></header>'+
    promoNote+'<div class="market-card-body"><div class="market-card-overview"><section class="market-card-left">'+
-    '<div class="market-image-wrap">'+(dealer?'':banner(compact?v:equipment?.tool(f)||v,context))+'<a class="market-image" href="'+escape(product)+'" target="_blank" rel="noopener noreferrer" title="View product details" aria-label="View product details for '+escape(heading)+'">'+(image?'<img src="'+escape(image)+'" alt="'+escape(heading)+'" '+imageLoading+' '+imageAttributes+'>':'<span>Image Coming Soon</span>')+'</a><span class="wep-view-count" data-wep-view-brand="'+escape(f.brand)+'" data-wep-view-sku="'+escape(viewSku)+'" title="Recorded views of selected SKU '+escape(viewSku)+'" hidden></span></div>'+
+    '<div class="market-image-wrap">'+(dealer?'':banner(compact?v:equipment?.tool(f)||v,context))+'<a class="market-image'+(image?'':' wep-card-photo-placeholder')+'" href="'+escape(product)+'" target="_blank" rel="noopener noreferrer" title="View product details" aria-label="View product details for '+escape(heading)+(image?'':' — '+photoLabel)+'">'+photoMarkup+'</a><span class="wep-view-count" data-wep-view-brand="'+escape(f.brand)+'" data-wep-view-sku="'+escape(viewSku)+'" title="Recorded views of selected SKU '+escape(viewSku)+'" hidden></span></div>'+
    '</section>'+
    (specs.length?'<dl class="market-specs market-card-side-specs" tabindex="0" aria-label="Product specifications">'+specs.map(([label,value])=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd></div>').join('')+'</dl>':'<div class="market-empty-specs" aria-hidden="true"></div>')+
    '</div>'+(window.WestEndPackagePricing?.warranty(tool.marketplaceRow||{})||'<div class="market-card-warranty" aria-hidden="true"></div>')+'<section class="market-buy">'+
