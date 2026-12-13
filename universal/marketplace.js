@@ -320,13 +320,8 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
         ImageURL:/^images\//i.test(f.image)?'brands/'+f.brand.toLowerCase()+'/'+f.image:f.image
       }));
   }
-  function componentNavigation(inSeriesMenu=false){
+  function componentNavigation(){
     if(state.shopMode==='components')return button('Return to Tools','equipment','shop-mode',false);
-    if(inSeriesMenu){
-      const visible=family=>!state.brand.size||state.brand.has(family.brand);
-      return (DATA.batteryFamilies?.some(visible)?button('Batteries','batteries','shop-mode',false):'')+
-        (DATA.chargerFamilies?.some(visible)?button('Chargers','chargers','shop-mode',false):'');
-    }
     const battery=DATA.batteryFamilies?.length,charger=DATA.chargerFamilies?.length;
     const available=state.shopMode!=='equipment'||DATA.products.some(p=>truthy(p.Active)&&/battery/i.test(clean(p.PowerType))&&(!state.category||clean(p.Category)===state.category)&&(!state.subcategory||clean(p.SubCategory)===state.subcategory)&&(!state.brand.size||state.brand.has(clean(p.BrandID).toUpperCase())));
     if(!available)return '';
@@ -1477,7 +1472,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(compactFilters){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
-      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:state.category?'':componentNavigation(),componentChoices:state.category?componentNavigation(true):'',promotionControl:groupPromotionControl(),specGroups:state.category?marketplaceFilterHeaders('B'):[],packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
+      window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:state.category?'':componentNavigation(),promotionControl:groupPromotionControl(),specGroups:state.category?marketplaceFilterHeaders('B'):[],packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
         hosts:[context,$('#market-mobile-context')],extraHost:extraFilters,selectionHost:$('#market-selected-options'),
         cleared(){$('#market-search').value='';$('#filter-buy-online').checked=false;track('marketplace_clear_filters');},changed(){renderTopFilters();renderSidebar();filterFamilies();}});
       widthHost.hidden=true;widthHost.innerHTML='';return;

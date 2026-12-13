@@ -155,8 +155,8 @@ test('builder controls retain incompatible selected values for clearing, without
 });
 
 
-test('category pages show subcategories first and only their workbook spec buttons second',()=>{
- const b=builderCompact();b.context.categoryLayout=true;b.context.componentChoices='<button data-shop-mode="batteries">Batteries</button><button data-shop-mode="chargers">Chargers</button>';b.state.subcategory='';
+test('category pages show available workbook spec buttons before and after selecting a subcategory',()=>{
+ const b=builderCompact();b.context.categoryLayout=true;b.context.componentControls='<button data-shop-mode="batteries">Batteries</button><button data-shop-mode="chargers">Chargers</button>';b.state.subcategory='';
  b.context.rows.push({Category:'Blowers',SubCategory:'Handheld',Series:'AK',Model:'BGA60',PowerType:'Battery',SortOrder:'1','B11-Speed':'160 mph'},{Category:'Blowers',SubCategory:'Walk-Behind',Series:'Force',Model:'F602X',PowerType:'Gas',SortOrder:'8'},{Category:'Trimmers',SubCategory:'Other type',Series:'FS',Model:'FS1',PowerType:'Gas'});
  b.context.specGroups[0]={field:'B11-Engine',label:'Engine'};
  for(const row of b.context.rows.filter(row=>row['B1-Engine']))row['B11-Engine']=row['B1-Engine'];
@@ -167,8 +167,11 @@ test('category pages show subcategories first and only their workbook spec butto
  assert.match(generated,/data-compact-choice="subcategory" data-value="Handheld"/);
  assert.match(generated,/data-value="Backpack"/);
  assert.match(generated,/data-value="Walk-Behind"/);
- assert.doesNotMatch(generated,/Other type|aria-label="Specifications"|data-compact-group="(?:subcategory|model|power)"/);
+ assert.match(generated,/aria-label="Specifications".*spec:B11-Engine.*spec:B11-Speed/);
+ assert.doesNotMatch(generated,/Other type|spec:B2-Drive|data-compact-group="(?:subcategory|model|power)"/);
  b.context.generated=false;b.api.render(b.context);assert.equal(b.host.innerHTML,generated);
+ b.click({compactGroup:'spec:B11-Speed'});
+ assert.match(b.host.innerHTML,/data-compact-choice="spec:B11-Speed" data-value="160 mph"/);
 
  b.click({compactChoice:'subcategory',value:'Backpack'});
  assert.match(b.host.innerHTML,/aria-label="Specifications".*data-compact-group="spec:B11-Engine"/);
@@ -176,8 +179,15 @@ test('category pages show subcategories first and only their workbook spec butto
  b.click({compactGroup:'spec:B11-Engine'});
  b.click({compactChoice:'spec:B11-Engine',value:'2-MIX'});
  assert.deepEqual([...b.state.specFilters.get('B11-Engine')],['2-MIX']);
+ assert.match(b.host.innerHTML,/data-value="Backpack" aria-pressed="true"/);
  b.click({compactChoice:'subcategory',value:'Backpack'});
- assert.equal(b.state.specFilters.size,1);
+ assert.equal(b.state.subcategory,'');
+ assert.match(b.host.innerHTML,/data-value="Backpack" aria-pressed="false"/);
+ assert.doesNotMatch(b.host.innerHTML,/data-value="Handheld"|data-compact-group="spec:B11-Speed"/);
+ assert.deepEqual([...b.state.specFilters.get('B11-Engine')],['2-MIX']);
+ b.click({compactGroup:'spec:B11-Engine'});
+ b.click({compactChoice:'spec:B11-Engine',value:''});
+ assert.match(b.host.innerHTML,/data-value="Handheld".*data-compact-group="spec:B11-Speed"/);
 
  b.click({compactChoice:'subcategory',value:'Handheld'});
  assert.equal(b.state.subcategory,'Handheld');
@@ -189,34 +199,49 @@ test('category pages show subcategories first and only their workbook spec butto
  b.click({compactChoice:'subcategory',value:'Walk-Behind'});
  assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"|spec:B2-Drive/);
  b.click({compactChoice:'subcategory',value:'Handheld'});
- b.click({compactGroup:'series'});
- assert.match(b.host.innerHTML,/data-compact-choice="series" data-value="AK"/);
- assert.doesNotMatch(b.host.innerHTML,/data-compact-choice="series" data-value="BR"/);
- assert.match(b.host.innerHTML,/data-shop-mode="batteries".*data-shop-mode="chargers"/);
- assert.doesNotMatch(b.extraHost.innerHTML,/Series options/);
- b.click({compactChoice:'series',value:'AK'});
- b.click({compactAction:'models'});
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="series"|data-shop-mode|Series options/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="series"|data-shop-mode|Series options/);
+ b.state.seriesFilter='AK';b.state.shopMode='equipment';b.api.render(b.context);
+ const selectionHost={innerHTML:'',contains:()=>true};b.context.selectionHost=selectionHost;
+ b.api.renderSelectedOptions(selectionHost,b.state);
+ assert.match(selectionHost.innerHTML,/Remove Series: AK/);
+ b.click({compactRemove:'seriesFilter',value:'AK'});assert.equal(b.state.seriesFilter,'');
+ b.click({compactAction:'clear'});
  assert.equal(b.state.subcategory,'');assert.equal(b.state.seriesFilter,'');
- assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"/);
+ assert.match(b.host.innerHTML,/aria-label="Specifications".*spec:B11-Engine.*spec:B11-Speed/);
 });
 
-test('mower categories keep Use and Deck Size in More filters beside the new category toolbar',()=>{
+test('mower filters hide incompatible subcategories, factory options, specifications and power types',()=>{
  const b=builderCompact();b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
- b.context.componentChoices='<button data-shop-mode="batteries">Batteries</button>';
- b.context.rows.splice(0,b.context.rows.length,{Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42'},{Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'});
+ b.context.promotionControl='<label><input type="checkbox"> Promotions</label>';
+ b.context.rows=b.api.applyWorkbookSpecButtons([
+  {Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42',P1:'Armrests'},
+  {Category:'Mowers',SubCategory:'Stand-Ons',Use:'Commercial',PowerType:'Battery',P1:'Lights'},
+  {Category:'Mowers',SubCategory:'MULTI-FORCE',Use:'Commercial',PowerType:'Diesel',P1:'EFI',B1:'Transmission',SpecLabel1:'Transmission',SpecValue1:'Hydro'},
+  {Category:'Mowers',SubCategory:'Walk-Behind',Series:'TurfMaster',Use:'Commercial',PowerType:'Gas',CuttingWidth:'30'}
+ ]);
+ b.context.specGroups=[{field:'B11-Transmission',label:'Transmission'}];
  b.api.render(b.context);
- for(const label of ['Clear','Zero-Turns','Walk-Behind','Series, Batteries &amp; Chargers','Promotions'])assert.ok(b.host.innerHTML.includes(label),label);
- assert.match(b.host.innerHTML,/data-compact-group="series"/);
- assert.match(b.host.innerHTML,/aria-label="Power Type"><button[^>]+data-value="Gas"/);
- assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:use|deck|power)"/);
- for(const label of ['Use','Deck Size'])assert.ok(b.extraHost.innerHTML.includes(label),label);
- assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="(?:series|power)"/);
+ for(const label of ['Clear','Zero-Turns','Walk-Behind','Stand-Ons','MULTI-FORCE','Lights','EFI','Transmission'])assert.ok(b.host.innerHTML.includes(label),label);
+ assert.doesNotMatch(b.host.innerHTML,/Promotions/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/Promotions/);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="series"|Batteries &amp; Chargers/);
+ assert.match(b.host.innerHTML,/aria-label="Power Type".*data-value="Gas"/);
+ assert.match(b.host.innerHTML,/wep-category-primary.*data-compact-choice="use".*aria-label="Power Type"/);
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:deck|power|use)"/);
+ assert.match(b.extraHost.innerHTML,/Deck Size/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="(?:series|use|power)"/);
  assert.equal(b.details.hidden,false);
- b.click({compactChoice:'subcategory',value:'Zero-Turns'});
- b.click({compactGroup:'use'});
- assert.match(b.extraHost.innerHTML,/Residential/);
- assert.doesNotMatch(b.extraHost.innerHTML,/Commercial/);
  b.click({compactChoice:'use',value:'Residential'});
+ assert.match(b.host.innerHTML,/Zero-Turns.*Armrests.*data-value="Gas"/);
+ assert.doesNotMatch(b.host.innerHTML,/Stand-Ons|MULTI-FORCE|Walk-Behind|Lights|EFI|Transmission|data-value="(?:Battery|Diesel)"/);
+ b.click({compactChoice:'subcategory',value:'Zero-Turns'});
+ assert.equal(b.state.use,'Residential');
+ assert.match(b.host.innerHTML,/data-value="Zero-Turns" aria-pressed="true"/);
+ b.click({compactChoice:'subcategory',value:'Zero-Turns'});
+ assert.doesNotMatch(b.host.innerHTML,/data-value="Stand-Ons"/);
+ b.click({compactChoice:'use',value:'Residential'});
+ assert.match(b.host.innerHTML,/data-value="Stand-Ons"/);
  b.click({compactChoice:'subcategory',value:'Walk-Behind'});
  assert.equal(b.state.use,'');
  b.click({compactGroup:'deck'});
@@ -351,6 +376,9 @@ test('P slots create direct feature filters for the selected subcategory and bra
 
  b.click({compactChoice:'feature',value:'P0-Lights'});
  assert.equal(b.state.packageComponents.has('P0-Lights'),false);
+ assert.doesNotMatch(b.host.innerHTML,/data-value="Single Stage"/);
+ b.click({compactChoice:'feature',value:'P0-Hand Warmers'});
+ assert.match(b.host.innerHTML,/data-value="Single Stage"/);
  b.click({compactChoice:'subcategory',value:'Single Stage'});
  assert.equal(b.state.packageComponents.size,0);
  assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"|data-compact-choice="feature"/);
@@ -430,4 +458,40 @@ test('category filters place factory options, specs, and spec choices in order a
  assert.equal(b.state.promoOnly,false);
  assert.equal(b.context.selectionHost.hidden,true);
  assert.doesNotMatch(b.host.innerHTML,/Clearing Width options/);
+});
+
+test('category toolbar uses the dedicated Use column across brands',()=>{
+ const b=builderCompact();
+ b.context.categoryLayout=true;
+ b.state.shopMode='equipment';
+ b.context.selectionHost={innerHTML:'',contains:()=>true};
+ b.context.rows[0].Use='Residential';
+ b.context.rows[0].BrandID='TORO';
+ Object.assign(b.context.rows[1],{Use:'Commercial',BrandID:'YANMAR','B11-Use':'Commercial'});
+ b.context.rows[2].Use='Municipal';
+ b.context.specGroups.push({field:'B11-Use',label:'Use'});
+ const matches=b.context.matches;
+ b.context.matches=(row,options)=>(!b.state.brand||row.BrandID===b.state.brand)&&matches(row,options);
+ b.context.changed=()=>{b.api.render(b.context);b.api.renderSelectedOptions(b.context.selectionHost,b.state);};
+ for(const generated of [false,true]){
+  b.context.generated=generated;
+  b.context.changed();
+  assert.match(b.host.innerHTML,/aria-label="Use".*data-value="Commercial".*data-value="Municipal".*data-value="Residential".*aria-label="Power Type"/);
+  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="use"/);
+  assert.doesNotMatch(b.host.innerHTML,/spec:B11-Use/);
+  assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="use"/);
+ }
+ assert.match(b.host.innerHTML,/data-compact-choice="use" data-value="Commercial"/);
+ assert.match(b.host.innerHTML,/data-compact-choice="use" data-value="Residential"/);
+ b.click({compactChoice:'use',value:'Commercial'});
+ assert.equal(b.state.use,'Commercial');
+ assert.match(b.context.selectionHost.innerHTML,/Remove Use: Commercial/);
+ b.click({compactRemove:'use',value:'Commercial'});
+ assert.equal(b.state.use,'');
+ b.state.brand='TORO';
+ b.context.changed();
+ assert.doesNotMatch(b.host.innerHTML,/data-compact-choice="use" data-value="Commercial"/);
+ delete b.context.rows[0].Use;
+ b.context.changed();
+ assert.doesNotMatch(b.host.innerHTML,/aria-label="Use"|data-compact-choice="use"/);
 });

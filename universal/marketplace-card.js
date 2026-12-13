@@ -15,6 +15,41 @@
   const heading=promo.type==='rebate'?amount+' Rebate':'Save '+amount,end=expiration(promo.end);
   return '<div class="market-offer-row market-savings-banner"><div class="market-offer-promo"><strong>'+escape(heading)+'</strong>'+(end?'<small>'+escape(end)+'</small>':'')+'</div></div>';
  }
+ const photoComingSoon='Coming Soon';
+ function stihlPhotoPath(name){
+  return /^[a-z0-9_.-]+$/i.test(name)?'brands/stihl/images/Products/'+name+'.jpg':'';
+ }
+ function photoCandidates(f,tool,component){
+  const rowImage=tool.marketplaceRow?.ImageURL;
+  if(component||clean(f.brand).toUpperCase()!=='STIHL'){
+   const explicit=clean(rowImage)||clean(f.image);
+   return explicit?[explicit]:[];
+  }
+  const explicit=clean(rowImage??f.image);
+  const preference=explicit.toUpperCase();
+  const sku=stihlPhotoPath(clean(tool.sku).replace(/\s/g,'').replace(/US$/i,''));
+  const model=stihlPhotoPath(clean(tool.marketplaceRow?.Model||tool.model||f.model).replace(/\s/g,''));
+  const automatic=preference==='MODEL'?[model,sku]:[sku,model];
+  const options=preference==='SKU'||preference==='MODEL'?automatic:[explicit,...automatic];
+  return [...new Set(options.filter(Boolean))];
+ }
+ // The responsive image handler retries its original first on the document.
+ window.addEventListener?.('error',event=>{
+  const photo=event.target;
+  if(photo?.tagName!=='IMG'||!photo.hasAttribute('data-wep-card-photo')||photo.dataset.wepOriginalImage)return;
+  const link=photo.parentElement;
+  const [retry,...remaining]=(photo.dataset.wepPhotoRetries||'').split('|');
+  if(retry){
+   photo.dataset.wepPhotoRetries=remaining.join('|');
+   photo.src=retry;
+   return;
+  }
+  const label=link.querySelector('.wep-card-photo-label');
+  link.classList.add('wep-card-photo-placeholder');
+  label.hidden=false;
+  link.setAttribute('aria-label',link.getAttribute('aria-label')+' — '+label.textContent);
+  photo.remove();
+ },true);
  const msrp=row=>Math.max(0,Number(clean(row?.MSRP).replace(/[$,]/g,''))||0);
  function render(f,context){
   const dealer=context.dealerOffer;
@@ -43,6 +78,11 @@
   try{const url=new URL(clean(tool.marketplaceRow?.ProductURL||tool.productUrl||f.productUrl));if(['http:','https:'].includes(url.protocol))product=url.href;}catch{}
   const build=new URL(equipment?.buildUrl(f,context)||packages?.buildUrl(f,context)||paymentSelectionUrl(f));build.pathname=build.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');
   const viewSku=build.searchParams.get('sku')||v.sku||displaySku;
+  const assemblyRow=(f.variants||[]).find(variant=>variant.sku===viewSku)?.marketplaceRow||v.marketplaceRow;
+  const assemblyFee=Number(clean(assemblyRow?.AssemblyAmount).replace(/[$,]/g,''));
+  const assemblyOption=clean(assemblyRow?.AssemblyOption).toUpperCase();
+  const assemblyNote=Number.isFinite(assemblyFee)&&assemblyFee>0&&(assemblyOption==='T'||assemblyOption==='F')
+   ? '<small class="market-assembly-fee">'+escape((assemblyOption==='T'?'Optional dealer installation: ':'Required assembly: ')+context.money(assemblyFee)+' per item')+'</small>':'';
   const gas=!component&&/\b(?:gas|gasoline|petrol)\b/i.test(f.power);
   const tagParams=new URLSearchParams({brand:f.brand,sku:(gas?viewSku:displaySku)||tool.sku||'',selected:viewSku});
   const cardOptions=build.searchParams.get('cardOptions');
@@ -53,9 +93,12 @@
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
-  const image=clean(tool.marketplaceRow?.ImageURL)||f.image;
-  const imageAttributes=window.WEPResponsiveImages?.attributes(image)||'';
+  const [image,...retryImages]=photoCandidates(f,tool,component);
+  const imageAttributes=image?window.WEPResponsiveImages?.attributes(image)||'':'';
   const imageLoading=context.imagePriority==='high'?'loading="eager" fetchpriority="high" decoding="async"':'loading="lazy" decoding="async"';
+  const imageMarkup=image?'<img data-wep-card-photo src="'+escape(image)+'" alt="'+escape(heading)+'" '+imageLoading+' '+imageAttributes+
+   (retryImages.length?' data-wep-photo-retries="'+escape(retryImages.join('|'))+'"':'')+'>':'';
+  const photoMarkup=imageMarkup+'<span class="wep-card-photo-label"'+(image?' hidden':'')+'>'+photoComingSoon+'</span>';
   const packageSelected=/kit|package/i.test(v.type);
   const choices=dealer?[]:selectedStock(f)?[{label:packageSelected?'Package:':'MSRP:',v,variants:[v],isPackage:packageSelected}]:priceChoices(f);
   const specs=Object.entries(Object.values(v.specs||{}).some(clean)?v.specs:f.specs||{}).filter(([,value])=>clean(value));
@@ -74,11 +117,11 @@
   return '<article class="market-card wep-blended-card wep-restored-card" data-key="'+escape(f.key)+'" data-brand="'+escape(clean(f.brand).toUpperCase())+'">'+
    '<header class="market-card-head"><h3><strong class="market-card-title" title="'+escape(heading)+'">'+escape(heading)+'</strong><div class="wep-card-sku"><span>SKU: '+escape(displaySku)+(dealer||tool.chainsawBarTrial?'':sawHeaderBars(f))+'</span>'+stockHeaderMarkup(f,compact?v:tool,dealer)+'</div></h3></header>'+
    promoNote+'<div class="market-card-body"><div class="market-card-overview"><section class="market-card-left">'+
-    '<div class="market-image-wrap">'+(dealer?'':banner(compact?v:equipment?.tool(f)||v,context))+'<a class="market-image" href="'+escape(product)+'" target="_blank" rel="noopener noreferrer" title="View product details" aria-label="View product details for '+escape(heading)+'">'+(image?'<img src="'+escape(image)+'" alt="'+escape(heading)+'" '+imageLoading+' '+imageAttributes+'>':'<span>Image Coming Soon</span>')+'</a><span class="wep-view-count" data-wep-view-brand="'+escape(f.brand)+'" data-wep-view-sku="'+escape(viewSku)+'" title="Recorded views of selected SKU '+escape(viewSku)+'" hidden></span></div>'+
+    '<div class="market-image-wrap">'+(dealer?'':banner(compact?v:equipment?.tool(f)||v,context))+'<a class="market-image'+(image?'':' wep-card-photo-placeholder')+'" href="'+escape(product)+'" target="_blank" rel="noopener noreferrer" title="View product details" aria-label="View product details for '+escape(heading)+(image?'':' — '+photoComingSoon)+'">'+photoMarkup+'</a><span class="wep-view-count" data-wep-view-brand="'+escape(f.brand)+'" data-wep-view-sku="'+escape(viewSku)+'" title="Recorded views of selected SKU '+escape(viewSku)+'" hidden></span></div>'+
    '</section>'+
    (specs.length?'<dl class="market-specs market-card-side-specs" tabindex="0" aria-label="Product specifications">'+specs.map(([label,value])=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(value)+'</dd></div>').join('')+'</dl>':'<div class="market-empty-specs" aria-hidden="true"></div>')+
    '</div>'+(window.WestEndPackagePricing?.warranty(tool.marketplaceRow||{})||'<div class="market-card-warranty" aria-hidden="true"></div>')+'<section class="market-buy">'+
-    '<div class="market-price-lines">'+(packageMarkup??choices.map(choice=>pricePanel(choice.label,choice.v,choice.isPackage,f,choice.variants,true)).join(''))+dealerPicker+'</div>'+
+    '<div class="market-price-lines">'+(packageMarkup??choices.map(choice=>pricePanel(choice.label,choice.v,choice.isPackage,f,choice.variants,true)).join(''))+assemblyNote+dealerPicker+'</div>'+
     '<div class="market-card-action-row">'+showroomAction+'<label class="market-compare-detail" title="Compare this product"><input type="checkbox" data-compare="'+escape(f.key)+'" '+(state.compare.has(f.key)?'checked':'')+'> <span>Compare</span></label>'+
     (battery?'<a href="'+escape(runtime.href)+'" title="View run and charge times" data-wep-runtime-brand="'+escape(f.brand)+'" data-wep-runtime-sku="'+escape(tool.sku)+'">Run Times</a>':'')+
     (dealer?packages?.actions(f,context,build.href)||'':component?'<button type="button" data-component-add="'+escape(f.key)+'" aria-label="Add selected component to cart">🛒 Add</button>':equipment?.actions(f,context)||window.WestEndPackagePricing?.actions(f,context)||'')+
