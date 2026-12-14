@@ -20,10 +20,11 @@ function energyKWh(x){
 }
 function estimate(x){const kwh=energyKWh(x);if(!kwh)return null;const rate=positive(x.ElectricityRatePerKWh)||.35;let efficiency=positive(x.ChargingEfficiency);if(efficiency>1)efficiency/=100;if(!efficiency||efficiency>1)efficiency=.85;return {kwh,rate,efficiency,cost:kwh/efficiency*rate};}
 const dollars=v=>v>0&&v<.01?'less than $0.01':'$'+v.toFixed(2);
-function costMarkup(x){
+function costMarkup(x, compact = false){
  const e=estimate(x);
  if(!e)return '';
- return '<div class="wep-charge-cost"><strong>Est. charge: '+dollars(e.cost)+'</strong>'+
+ const heading=compact?'<small>Est. charge</small><strong>':'<strong>Est. Cost to Recharge: ';
+ return '<div class="wep-charge-cost">'+heading+dollars(e.cost)+'</strong>'+
   '<button type="button" class="wep-cost-info wep-charge-info" data-wep-charge-calculator="'+e.kwh+
   '" data-rate="'+e.rate+'" data-efficiency="'+e.efficiency+
   '" aria-label="Calculate your charging cost" aria-haspopup="dialog">i</button></div>';
@@ -135,7 +136,7 @@ function energySpecs(x,type){
  let weight=positive(x.Weight),unit=clean(x.WeightUnit);
  if(!weight){if(positive(x.WeightLb)){weight=positive(x.WeightLb);unit='lb';}else if(positive(x.WeightKg)){weight=positive(x.WeightKg);unit='kg';}}
  cell('Weight',weight&&unit?weight+' '+unit:'');
- if(type==='battery'&&estimate(x))cells.push('<div class="wep-spec-charge">'+costMarkup(x).replace('<strong>Est. charge: ','<small>Est. charge</small><strong>')+'</div>');
+ if(type==='battery'&&estimate(x))cells.push('<div class="wep-spec-charge">'+costMarkup(x,true)+'</div>');
  return cells.length?'<div class="wep-energy-specs">'+cells.join('')+'</div>':'';
 }
 
