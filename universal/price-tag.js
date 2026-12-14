@@ -9,6 +9,8 @@
  })[char]);
  const key = Kit.key;
  const format = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
+ const electricityRate = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD', maximumFractionDigits: 4});
+ const efficiency = new Intl.NumberFormat('en-US', {style: 'percent', maximumFractionDigits: 2});
  const money = value => value > 0 ? format.format(value) : 'Confirm price';
  const catalogPrice = row => ({amount: Kit.current(row), msrp: Kit.amount(row.MSRP), onSale: Kit.activeSale(row) !== null});
  const isKit = row => /kit|package/i.test(clean(row?.ProductType));
@@ -157,7 +159,7 @@
    (note ? ' ' + esc(note) : '') + '</p></section>';
  }
 
- function priceBox(label, price, notes, cssClass = '', action = '') {
+ function priceBox(label, price, notes, cssClass = '', action = '', included = '') {
   const sale = price?.onSale && price.amount > 0;
   const showSaleMsrp = sale && price.msrp > price.amount;
   const msrpAmount = money(price?.msrp);
@@ -168,6 +170,7 @@
   }
   const copy = '<h2>' + esc(label) + '</h2><div class="price-values' +
    (sale ? ' on-sale' : '') + '"><strong>' + money(price?.amount) + '</strong>' + msrp + '</div>' +
+   (included ? '<p class="included-equipment">' + esc(included) + '</p>' : '') +
    notes.filter(Boolean).map(note => '<p>' + esc(note) + '</p>').join('');
   return '<section class="price ' + cssClass + '">' +
    (action ? '<div>' + copy + '</div>' + action : copy) + '</section>';
@@ -263,7 +266,25 @@
   if (width > 0) title.style.setProperty('--gas-title-fit', (99.5 * 56 / width) + 'cqi');
  }
 
- function gasTag(product, profile, makeQr, offers) {
+ function equipmentBatteryDetails(product, specs) {
+  if (!isBattery(product)) return {};
+  const energy = specs.find(({label, value}) => /^battery energy\b/i.test(label) && /kwh\b/i.test(label + ' ' + value));
+  const recharge = specs.find(({label}) => /^recharge\b/i.test(label));
+  const charge = energy && tools.estimate({
+   SpecLabel1: energy.label, SpecValue1: energy.value,
+   ElectricityRatePerKWh: product.ElectricityRatePerKWh, ChargingEfficiency: product.ChargingEfficiency
+  });
+  const builtIn = key(product.BrandID) === 'STIHL' && /^(?:AZA|RZA)\s*\d/i.test(clean(product.Model));
+  const included = charge && recharge ? charge.kwh + ' kWh ' + (builtIn ? 'built-in ' : '') + 'battery and charger included' : '';
+  return {charge, recharge, included};
+ }
+
+ function hasRuntime(selected, versions, runtime) {
+  const base = isKit(selected) ? versions.find(row => !isKit(row)) : null;
+  return [selected, base].filter(Boolean).some(row => tools.context(row, runtime, [], []).records.length > 0);
+ }
+
+ function equipmentTag(product, profile, makeQr, offers) {
   const description = clean(product.Description) || clean(product.Model) || product.SKU;
   const prefix = [profile.name, profile.id].find(brand => description.toUpperCase().startsWith(brand.toUpperCase() + ' '));
   const title = prefix ? description.slice(prefix.length).trim() : description;
@@ -276,8 +297,16 @@
   const stockLabel = [sourceLabel, offers.store].filter(Boolean).join(' · ');
   const specs = Array.from({length: 20}, (_, i) => i + 1).flatMap(i => {
    const label = clean(product['SpecLabel' + i]), value = clean(product['SpecValue' + i]);
-   return label && value ? ['<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>'] : [];
-  }).slice(0, 6);
+   return label && value ? [{label, value}] : [];
+  });
+  const {charge, recharge, included} = equipmentBatteryDetails(product, specs);
+  const displayedSpecs = specs.filter(spec => spec !== recharge).slice(0, 6);
+  if (recharge) displayedSpecs.push(recharge);
+  if (charge) displayedSpecs.push({label: 'Estimated Cost to Charge', value: format.format(charge.cost) + ' per full charge'});
+  const specMarkup = displayedSpecs.map(({label, value}) => '<div><dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd></div>').join('');
+  const chargeNote = charge ? '<p class="charge-estimate-note">' + esc(charge.kwh + ' kWh ÷ ' +
+   efficiency.format(charge.efficiency) + ' charging efficiency × ' + electricityRate.format(charge.rate) +
+   '/kWh. Actual cost varies.') + '</p>' : '';
   return '<header class="store"><span>WEST END POWER EQUIPMENT</span><small>NEW MILFORD / DANBURY</small></header>' +
    '<section class="product gas-product"><div><span class="brand">' + esc(profile.name) + '</span><h1>' + esc(title) +
    '</h1><p>SKU ' + esc(product.SKU) + (stockLabel ? ' · <strong>' + esc(stockLabel) + '</strong>' : '') + '</p></div></section>' +
@@ -285,8 +314,8 @@
    (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
    '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
    priceBox(msrpOnly ? 'MSRP' : 'Unit price', {amount, msrp, onSale: !msrpOnly && sale !== null && amount < msrp, showMsrp: !msrpOnly},
-    ['Before tax and any applicable setup or freight'], 'gas-unit-price', modelQr(product, profile, makeQr, offers)) +
-   (specs.length ? '<dl aria-label="Equipment specifications">' + specs.join('') + '</dl>' : '') + '</div></div>' +
+    ['Before tax and any applicable setup or freight'], 'gas-unit-price', modelQr(product, profile, makeQr, offers), included) +
+   (specMarkup ? '<dl aria-label="Equipment specifications">' + specMarkup + '</dl>' : '') + chargeNote + '</div></div>' +
    '<section class="gas-payments" aria-live="polite">' + paymentMarkup(product, profile.id, offers) + '</section>' +
    '<footer><span>West End Power Equipment</span><span>westendpower.com</span></footer>';
  }
@@ -344,16 +373,20 @@
    const product = products.find(row => key(row.SKU) === key(params.get('sku')));
    if (!product) throw Error('This unit is unavailable in the published catalog.');
    const dealerSpecial=params.get('dealerSpecial')==='1';
-   if (!dealerSpecial && !isBattery(product) && !isGas(product)) throw Error('Showroom price tags are available for battery and gas tools.');
+   const battery = isBattery(product);
+   if (!dealerSpecial && !battery && !isGas(product)) throw Error('Showroom price tags are available for battery and gas tools.');
+   const versions = battery && !dealerSpecial ? tools.versions(products, product) : [];
+   const selected = versions.find(row => key(row.SKU) === key(params.get('selected'))) || product;
+   const runtime = battery && !dealerSpecial ? await loadTable(brand.dataRoot, 'compatibility-runtime') : [];
    app.dataset.brand = brand.id;
-   document.title = (clean(product.Model) || product.SKU) + ' | Showroom Price Tag';
-   if (isGas(product) || dealerSpecial) {
+   document.title = (clean(selected.Model) || selected.SKU) + ' | Showroom Price Tag';
+   if (dealerSpecial || !battery || !hasRuntime(selected, versions, runtime)) {
     app.classList.add('gas-sheet');
     const signal = AbortSignal.timeout(25000);
     const timedOut = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
     const payments = window.WEPShowroomPayments;
-    const pricing = payments.source(product, params).then(selection =>
-     selection.choices ? selection : dealerSpecial ? {dealerSpecial, inventoryId:selection.stock?.selectionId ?? '', unitRef:selection.stock?.unitRef, store:selection.stock?.store, orderable:selection.orderable} : payments.load(product, params, signal, selection));
+    const pricing = payments.source(selected, params).then(selection =>
+     selection.choices ? selection : dealerSpecial ? {dealerSpecial, inventoryId:selection.stock?.selectionId ?? '', unitRef:selection.stock?.unitRef, store:selection.stock?.store, orderable:selection.orderable} : payments.load(selected, params, signal, selection));
     const [qr, offers] = await Promise.all([
      import('./vendor/qrcode-generator.js').catch(() => null),
      Promise.race([pricing, timedOut]).catch(error => ({
@@ -365,19 +398,18 @@
      }))
     ]);
     if (offers.choices) {
-     unitChooser(app, product, offers.choices);
+     unitChooser(app, selected, offers.choices);
      return;
     }
-    app.innerHTML = gasTag(product, brand, qr?.default, offers);
+    app.innerHTML = equipmentTag(selected, brand, qr?.default, offers);
     const title = app.querySelector('.gas-product h1');
     if (title) fitGasTitle(title);
    } else {
-    const versions = tools.versions(products, product);
-    const selected = versions.find(row => key(row.SKU) === key(params.get('selected'))) || product;
-    const names = {packages: 'packages', runtime: 'compatibility-runtime', requirements: 'battery-requirements',
+    const names = {packages: 'packages', requirements: 'battery-requirements',
      ...Object.fromEntries(Object.values(kitFields).map(table => [table, table]))};
     const catalog = Object.fromEntries(await Promise.all(Object.entries(names).map(async ([field, name]) =>
      [field, await loadTable(brand.dataRoot, name)])));
+    catalog.runtime = runtime;
     for (const field of Object.values(kitFields)) catalog[field] = catalog[field].filter(row => Kit.visible(row));
     const cardOptions = brand.id === 'STIHL' && /^chainsaws?$/i.test(clean(product.Category)) && key(selected.SKU) === key(product.SKU)
      ? params.get('cardOptions') : null;
