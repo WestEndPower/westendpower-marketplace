@@ -102,6 +102,12 @@ function syncBeforeBuildBuy({brand,sourceFile,root=path.resolve(__dirname,'..'),
   if(!fs.existsSync(target))throw Error('Marketplace brand products file not found: '+target);
   const old=fs.readFileSync(target,'utf8');
   const result=merge(parse(fs.readFileSync(sourceFile,'utf8')),parse(old),{preferWorkbookImage:['billygoat','honda','greenworks','mitm'].includes(brand),workbookImageAuthoritative:brand==='stihl'});
+  if(toroOptions){
+    for(const image of require('./toro-option-images.cjs').prepareProductImages(result.rows,sourceFile,root)){
+      if(!toroOptions.some(job=>job.target===image.target))toroOptions.push(image);
+    }
+    if(result.rows.some(row=>row.ImageURL)&&!result.headers.includes('ImageURL'))result.headers.push('ImageURL');
+  }
 
   const directory=backupRoot||path.join(process.env.USERPROFILE||os.homedir(),'Desktop','Marketplace-Brand-Backups','automatic-product-sync');
   fs.mkdirSync(directory,{recursive:true});
