@@ -43,7 +43,9 @@
    isAmount(quote.total) && Array.isArray(quote.issues) && !quote.issues.length &&
    !quote.excludedFactoryFreight?.length && quote.lines?.length === 1 &&
    skuKey(line?.sku) === skuKey(item.sku) && clean(line?.brandId).toUpperCase() === item.brandId &&
-   Number(line?.quantity) === 1 && isAmount(line?.unitPrice) && !(Number(line?.discount) > 0) &&
+   Number(line?.quantity) === 1 && isAmount(line?.unitPrice) &&
+   // Public orderable quotes can include automatic payment discounts.
+   !(item.inventoryId && Number(line.discount) > 0) &&
    // Public quote lines redact inventory IDs but confirm the requested pricing source.
    (!clean(line?.inventoryId) || clean(line.inventoryId) === item.inventoryId) &&
    line?.pricingSource === (item.inventoryId ? 'stock' : 'orderable') &&
@@ -74,17 +76,23 @@
   const financing = async () => {
    const data = await request('/customer-finance-programs', {brandId, sku, inventoryId, quantity: 1,
     ...(inventoryId ? {inventorySelectionRequired: true} : {})}, signal);
+   let unconfirmed = false;
    for (const program of orderPrograms(data.programs)) {
     try {
      const quote = await request('/marketplace-quote', body('finance', {[brandId]: clean(program.ProgramID)}), signal);
-     if (!confirmed(quote, 'finance', item)) continue;
+     if (!confirmed(quote, 'finance', item)) {
+      unconfirmed = true;
+      continue;
+     }
      const plan = quote.financePlans?.find(plan => clean(plan.brandId).toUpperCase() === brandId &&
       clean(plan.program?.ProgramID) === clean(program.ProgramID));
      if (plan && isAmount(plan.monthlyPayment) && isAmount(plan.requiredDown) && isAmount(plan.applicationFee)) return {quote, plan};
+     unconfirmed = true;
     } catch (error) {
      if (error.status !== 400 || !/not eligible|financed amount.*limits|requires full payment upfront/i.test(error.message)) throw error;
     }
    }
+   if (unconfirmed) throw Error('Financing could not be confirmed.');
    return null;
   };
   const [totals, finance] = await Promise.allSettled([cashCredit(), financing()]);
