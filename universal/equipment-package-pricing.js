@@ -10,6 +10,26 @@
  // Vehicle power type does not imply removable handheld battery/charger choices.
  const isUtilityVehicle=f=>[f.category,f.subCategory,f.subcategory,...(f.variants||[]).flatMap(v=>[v.marketplaceRow?.Category,v.marketplaceRow?.SubCategory])].some(v=>/^(UTVS?|UTILITYVEHICLES?)$/.test(key(v)));
 
+ function hasIncludedBattery(f,c){
+  if(!/battery/i.test(f.power))return false;
+  const variant=c.selectedPriceVariant(f),product=variant?.marketplaceRow;
+  if(!product)return false;
+  let hasEnergy=false,hasRecharge=false;
+  for(let i=1;i<=20;i++){
+   const label=clean(product['SpecLabel'+i]),value=clean(product['SpecValue'+i]);
+   if(!value)continue;
+   if(/^recharge\b/i.test(label))hasRecharge=true;
+   if(/^battery energy\b/i.test(label)){
+    const amount=value.match(/^([\d.,]+)\s*kWh$/i)?.[1]||(/\bkWh\b/i.test(label)?value:'');
+    if(num(amount)>0)hasEnergy=true;
+   }
+  }
+  if(!hasEnergy||!hasRecharge)return false;
+  const brand=key(f.brand),runtime=c.DATA.componentSources?.[brand]?.compatibility||(brand==='STIHL'?c.DATA.compatibility:null)||[];
+  const base=/kit|package/i.test(clean(product.ProductType))?f.variants.find(v=>!/kit|package/i.test(clean(v.marketplaceRow?.ProductType||v.type))):null;
+  const skus=new Set([variant.sku,base?.sku].map(key).filter(Boolean));
+  return !runtime.some(row=>(!clean(row.Active)||yes(row.Active))&&!clean(row.AttachmentSKU)&&skus.has(key(row.ToolSKU)));
+ }
  function compatibility(row,product){
   const fields=new Map(Object.entries(row).map(([k,v])=>[key(k),clean(v)]));
   const direct=[product.SKU,product.Model],groups=[product.Model,product.Series,product.System,product.Category,product.SubCategory].map(v=>clean(v)?'Group_'+v:'');
@@ -58,7 +78,7 @@
   return text;
  }
  function model(f,c){
-  if((/battery/i.test(f.power)&&!c.emptyBattery&&!isUtilityVehicle(f))||(key(f.brand)==='YANMAR'&&/^compact tractors?$/i.test(clean(f.category))))return null;
+  if((/battery/i.test(f.power)&&!c.emptyBattery&&!isUtilityVehicle(f)&&!hasIncludedBattery(f,c))||(key(f.brand)==='YANMAR'&&/^compact tractors?$/i.test(clean(f.category))))return null;
   const saw=!c.emptyBattery&&/^chainsaws?$/i.test(clean(f.category)),stock=c.selectedStock(f),current=c.selectedPriceVariant(f);
   if(!clean(current.sku))return null;
   if(saw){
@@ -173,7 +193,7 @@
   }
   return false;
  }
- window.WestEndEquipmentPackages={isUtilityVehicle,render,tool,buildUrl,actions,handle,publishedPrice,compatibility,requirements,requirementSlots,hasModelRequirements,pickerUrl,shortName};
+ window.WestEndEquipmentPackages={isUtilityVehicle,hasIncludedBattery,render,tool,buildUrl,actions,handle,publishedPrice,compatibility,requirements,requirementSlots,hasModelRequirements,pickerUrl,shortName};
 })();
 
 

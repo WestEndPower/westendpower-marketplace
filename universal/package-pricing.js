@@ -48,7 +48,7 @@
  }
  const stateKey=(f,c)=>c.dealerOffer?JSON.stringify([f.key,c.dealerOffer.key]):f.key;
  function model(f,c,barSku=states.get(stateKey(f,c))?.barSku){
-  if(!/battery/i.test(f.power)||c.selectedStock(f))return null;
+  if(!/battery/i.test(f.power)||c.selectedStock(f)||window.WestEndEquipmentPackages?.hasIncludedBattery?.(f,c))return null;
   const source=c.DATA.componentSources?.[key(f.brand)]||(key(f.brand)==='STIHL'?{batteries:c.DATA.batteries,chargers:c.DATA.chargers,compatibility:c.DATA.compatibility,packages:c.DATA.packages||[]}:null);
   if(!source)return null;
   const bars=barChoices(f),selectedSku=barSku||c.selectedPriceVariant(f)?.sku;
