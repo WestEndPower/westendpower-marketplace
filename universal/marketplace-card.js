@@ -70,7 +70,9 @@
   }
   const {selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,state}=context;
   const component=Boolean(f.componentType)||['batteries','chargers'].includes(state.shopMode);
-  const equipment=window.WestEndEquipmentPackages,battery=!component&&/battery/i.test(f.power)&&!equipment?.isUtilityVehicle?.(f);
+  const equipment=window.WestEndEquipmentPackages;
+  const includedBattery=!component&&equipment?.hasIncludedBattery?.(f,context);
+  const battery=!component&&!includedBattery&&/battery/i.test(f.power)&&!equipment?.isUtilityVehicle?.(f);
   const packages=window.WestEndPackagePricing;
   const compact=clean(f.brand).toUpperCase()==='YANMAR'&&/^compact tractors?$/i.test(clean(f.category));
   if(component)packages?.actions(f,context);
@@ -89,12 +91,13 @@
   const assemblyNote=Number.isFinite(assemblyFee)&&assemblyFee>0&&(assemblyOption==='T'||assemblyOption==='F')
    ? '<small class="market-assembly-fee">'+escape((assemblyOption==='T'?'Optional dealer installation: ':'Required assembly: ')+context.money(assemblyFee)+' per item')+'</small>':'';
   const gas=!component&&/\b(?:gas|gasoline|petrol)\b/i.test(f.power);
-  const tagParams=new URLSearchParams({brand:f.brand,sku:(gas?viewSku:displaySku)||tool.sku||'',selected:viewSku});
+  const equipmentTag=gas||includedBattery;
+  const tagParams=new URLSearchParams({brand:f.brand,sku:(equipmentTag?viewSku:displaySku)||tool.sku||'',selected:viewSku});
   const cardOptions=build.searchParams.get('cardOptions');
   if((dealer||battery&&tool.chainsawBarTrial&&viewSku===displaySku)&&cardOptions&&cardOptions!=='[]')tagParams.set('cardOptions',cardOptions);
   if(dealer)tagParams.set('dealerSpecial','1');
-  if(gas||dealer)for(const key of ['unit','inventoryId','stockChoice'])if(build.searchParams.has(key))tagParams.set(key,build.searchParams.get(key));
-  const showroomAction=dealer||battery||gas
+  if(equipmentTag||dealer)for(const key of ['unit','inventoryId','stockChoice'])if(build.searchParams.has(key))tagParams.set(key,build.searchParams.get(key));
+  const showroomAction=dealer||battery||equipmentTag
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
@@ -128,7 +131,7 @@
    '</div>'+(window.WestEndPackagePricing?.warranty(tool.marketplaceRow||{})||'<div class="market-card-warranty" aria-hidden="true"></div>')+'<section class="market-buy">'+
     '<div class="market-price-lines">'+(packageMarkup??choices.map(choice=>pricePanel(choice.label,choice.v,choice.isPackage,f,choice.variants,true)).join(''))+assemblyNote+dealerPicker+'</div>'+
     '<div class="market-card-action-row">'+showroomAction+'<label class="market-compare-detail" title="Compare this product"><input type="checkbox" data-compare="'+escape(f.key)+'" '+(state.compare.has(f.key)?'checked':'')+'> <span>Compare</span></label>'+
-    (battery?'<a href="'+escape(runtime.href)+'" title="View run and charge times" data-wep-runtime-brand="'+escape(f.brand)+'" data-wep-runtime-sku="'+escape(tool.sku)+'">Run Times</a>':'')+
+    (battery||includedBattery?'<a href="'+escape(runtime.href)+'" title="View run and charge times" data-wep-runtime-brand="'+escape(f.brand)+'" data-wep-runtime-sku="'+escape(tool.sku)+'">Run Times</a>':'')+
     (dealer?packages?.actions(f,context,build.href)||'':component?'<button type="button" data-component-add="'+escape(f.key)+'" aria-label="Add selected component to cart">🛒 Add</button>':equipment?.actions(f,context)||window.WestEndPackagePricing?.actions(f,context)||'')+
     '</div><div class="market-card-after-actions"><span class="pp-cart-status" role="status" aria-live="polite"></span>'+
     (component&&!dealer?'':cardFinanceMarkup(f,build.href,Boolean(dealer)))+'</div></section></div></article>';
