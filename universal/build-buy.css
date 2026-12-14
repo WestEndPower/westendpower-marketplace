@@ -22,6 +22,19 @@
 .wep-cost-info summary::-webkit-details-marker{display:none}
 .wep-cost-info[open]{display:block;margin:5px 0}
 .wep-cost-info small{display:block;font-size:11px;color:#555}
+.wep-charge-info{display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:1px solid #777;border-radius:50%;background:#fff;color:#333;font-size:12px;cursor:pointer}
+.wep-charge-dialog{width:min(520px,calc(100% - 32px));max-height:calc(100% - 32px);box-sizing:border-box;margin:auto;padding:22px;border:1px solid #aab8ad;border-radius:12px;color:#1c2c22;background:#fff;font:16px/1.45 Arial,sans-serif}
+.wep-charge-dialog::backdrop{background:#0008}
+.wep-charge-dialog h2{margin:0;font-size:22px}
+.wep-charge-dialog p{margin:10px 0}
+.wep-charge-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.wep-charge-fields label{display:grid;gap:5px;font-size:14px;font-weight:600}
+.wep-charge-fields input{box-sizing:border-box;width:100%;min-height:42px;border:1px solid #819086;border-radius:6px;padding:8px;font:inherit}
+.wep-charge-dialog output{display:block;margin-top:12px;font-weight:700}
+.wep-charge-dialog output:empty{margin:0}
+.wep-charge-dialog .wep-charge-note{font-size:14px;color:#4b5650}
+.wep-charge-dialog button{border:1px solid #234b35;border-radius:6px;padding:8px 16px;background:#234b35;color:#fff;font:inherit;cursor:pointer}
+@media print{.wep-charge-dialog,.wep-charge-dialog::backdrop{display:none!important}}
 @media(max-width:520px){.wep-energy-card{grid-template-columns:100px minmax(0,1fr)}.wep-energy-card .card-media{width:100px;height:120px}}
 
 /* WEP_OPTION_DEFAULTS_AND_ENERGY_SPECS_V1 */
