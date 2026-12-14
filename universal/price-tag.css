@@ -84,6 +84,8 @@ tbody .battery-price{color:#183a2b;font-weight:bold}
 .gas-specs .price{border:0}
 .gas-payment-card{border:2pt solid #000}
 .gas-specs .price h2{font-size:1.04rem}
+.gas-unit-price .included-equipment{font-weight:700}
+.gas-specs .charge-estimate-note{margin:5px 0 0;color:#50534d;font-size:.76rem;line-height:1.25}
 .gas-specs .price strong{font-size:clamp(1.6rem,7vw,3.3rem)}
 .gas-specs dt{color:#50534d;font-size:1rem;font-weight:bold}
 .gas-specs dd{margin:2px 0 0;font-size:1.1667rem;font-weight:bold;overflow-wrap:anywhere}
