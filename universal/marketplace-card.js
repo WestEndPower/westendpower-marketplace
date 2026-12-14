@@ -21,8 +21,13 @@
  }
  function photoCandidates(f,tool,component){
   const rowImage=tool.marketplaceRow?.ImageURL;
-  if(component||clean(f.brand).toUpperCase()!=='STIHL'){
+  const brand=clean(f.brand).toUpperCase();
+  if(component||brand!=='STIHL'){
    const explicit=clean(rowImage)||clean(f.image);
+   if(brand==='TORO'){
+    const relative=explicit.replace(/\\/g,'/').replace(/^\.\//,'');
+    if(/^images\//i.test(relative))return ['brands/toro/'+relative,explicit];
+   }
    return explicit?[explicit]:[];
   }
   const explicit=clean(rowImage??f.image);
