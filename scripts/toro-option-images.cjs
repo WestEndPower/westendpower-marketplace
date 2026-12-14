@@ -29,4 +29,49 @@ function prepareImages(rows,sourceFile,root){
  }
  return [...jobs.values()];
 }
-module.exports={prepareImages};
+function prepareProductImages(rows,sourceFile,root){
+ const sourceFolder=path.join(path.dirname(path.dirname(sourceFile)),'images','products');
+ const targetFolder=path.join(root,'brands','toro','images','products');
+ const names=folder=>fs.existsSync(folder)?fs.readdirSync(folder,{withFileTypes:true}).filter(entry=>entry.isFile()&&imageName.test(entry.name)).map(entry=>entry.name):[];
+ const sourceNames=names(sourceFolder),targetNames=names(targetFolder);
+ const actualName=(files,name)=>files.find(file=>file===name)||files.find(file=>file.toLowerCase()===name.toLowerCase());
+ const normalized=value=>String(value||'').trim().replace(/\s+/g,'').toUpperCase();
+ const namesFor=value=>[...new Map([...sourceNames,...targetNames]
+  .filter(file=>normalized(path.parse(file).name)===normalized(value))
+  .map(file=>[file.toLowerCase(),file])).values()];
+ const jobs=new Map(),unresolved=[];
+ for(const row of rows){
+  const link=String(row.ImageURL||'').trim().replace(/\\/g,'/');
+  const local=link.replace(/^\.\//,'').replace(/^brands\/toro\//i,'');
+  let filename;
+  if(local){
+   if(!/^images\/products\//i.test(local))continue;
+   filename=local.replace(/^images\/products\//i,'');
+   if(!imageName.test(filename))continue;
+  }else{
+   const skuMatches=namesFor(row.SKU);
+   const matches=skuMatches.length?skuMatches:namesFor(row.Model);
+   if(matches.length!==1){
+    if(matches.length>1)unresolved.push(row.SKU+' (multiple image matches)');
+    continue;
+   }
+   [filename]=matches;
+  }
+  const sourceName=actualName(sourceNames,filename);
+  const existingName=actualName(targetNames,filename);
+  const targetName=existingName||sourceName;
+  if(!targetName){unresolved.push(row.SKU+' ('+filename+')');continue;}
+  const relative='images/products/'+targetName;
+  if(!sourceName){if(local!==relative)row.ImageURL=relative;continue;}
+  const target=path.join(targetFolder,targetName);
+  const before=existingName?fs.readFileSync(target):null;
+  const after=fs.readFileSync(path.join(sourceFolder,sourceName));
+  if(!after.length){unresolved.push(row.SKU+' (empty image)');continue;}
+  if(local!==relative)row.ImageURL=relative;
+  if(before?.equals(after))continue;
+  jobs.set(target,{name:relative,target,before,after,image:true,backupPath:relative,rows:1});
+ }
+ if(unresolved.length)console.warn('Toro product images need attention: '+unresolved.join(', '));
+ return [...jobs.values()];
+}
+module.exports={prepareImages,prepareProductImages};
