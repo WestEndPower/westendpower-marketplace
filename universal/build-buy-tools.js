@@ -20,7 +20,59 @@ function energyKWh(x){
 }
 function estimate(x){const kwh=energyKWh(x);if(!kwh)return null;const rate=positive(x.ElectricityRatePerKWh)||.35;let efficiency=positive(x.ChargingEfficiency);if(efficiency>1)efficiency/=100;if(!efficiency||efficiency>1)efficiency=.85;return {kwh,rate,efficiency,cost:kwh/efficiency*rate};}
 const dollars=v=>v>0&&v<.01?'less than $0.01':'$'+v.toFixed(2);
-function costMarkup(x){const e=estimate(x);return e?'<div class="wep-charge-cost"><strong>Est. charge: '+dollars(e.cost)+'</strong><details class="wep-cost-info"><summary aria-label="Electricity cost assumptions">i</summary><small>Electricity per full charge at $'+e.rate.toFixed(2)+'/kWh, assuming '+Math.round(e.efficiency*100)+'% charging efficiency. Actual cost varies.</small></details></div>':'';}
+function costMarkup(x){
+ const e=estimate(x);
+ if(!e)return '';
+ return '<div class="wep-charge-cost"><strong>Est. charge: '+dollars(e.cost)+'</strong>'+
+  '<button type="button" class="wep-cost-info wep-charge-info" data-wep-charge-calculator="'+e.kwh+
+  '" data-rate="'+e.rate+'" data-efficiency="'+e.efficiency+
+  '" aria-label="Calculate your charging cost" aria-haspopup="dialog">i</button></div>';
+}
+function openChargeCalculator(trigger){
+ const kwh=Number(trigger.dataset.wepChargeCalculator);
+ const rate=Number(trigger.dataset.rate);
+ const efficiency=Number(trigger.dataset.efficiency);
+ const currency=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2,maximumFractionDigits:4});
+ const dialog=document.createElement('dialog');
+ dialog.className='wep-charge-dialog';
+ dialog.setAttribute('aria-labelledby','wep-charge-title');
+ dialog.innerHTML=`
+  <h2 id="wep-charge-title" tabindex="-1" autofocus>Estimate your charging cost</h2>
+  <p><strong>${dollars(kwh/efficiency*rate)} per full charge</strong> at ${currency.format(rate)}/kWh.</p>
+  <p>Battery energy (${kwh} kWh) ÷ charging efficiency (${Math.round(efficiency*100)}%) × electricity rate.</p>
+  <form>
+   <p>Use the electricity usage and charges from the same billing period. Leave out gas charges, past-due balances and late fees.</p>
+   <div class="wep-charge-fields">
+    <label>Electricity used (kWh)
+     <input name="usage" type="number" min="0" step="any" inputmode="decimal">
+    </label>
+    <label>Current electric charges ($)
+     <input name="charges" type="number" min="0" step="any" inputmode="decimal">
+    </label>
+   </div>
+   <output aria-live="polite"></output>
+   <p class="wep-charge-note">Your average rate is your electric charges divided by kWh used. Fixed monthly fees can make this estimate higher than the cost of the extra electricity used to charge.</p>
+   <button type="button">Done</button>
+  </form>`;
+ const form=dialog.querySelector('form');
+ const usage=form.elements.namedItem('usage');
+ const charges=form.elements.namedItem('charges');
+ const result=dialog.querySelector('output');
+ form.addEventListener('submit',e=>e.preventDefault());
+ dialog.querySelector('button').addEventListener('click',()=>dialog.close());
+ form.addEventListener('input',()=>{
+  const used=usage.valueAsNumber;
+  const total=charges.valueAsNumber;
+  const billRate=total/used;
+  const cost=kwh/efficiency*billRate;
+  result.textContent=used>0&&total>=0&&Number.isFinite(cost)
+   ? dollars(cost)+' per full charge at your average rate of '+currency.format(billRate)+'/kWh.'
+   : '';
+ });
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);
+ dialog.showModal();
+}
 function versions(products,product){
  const family=clean(product.BuildFamily)||clean(product.MarketplaceFamily)||clean(product.Model);
  if(!family)return [product];
@@ -90,7 +142,13 @@ function energySpecs(x,type){
 const api={batteryKey,energySpecs,energyKWh,estimate,costMarkup,versions,versionMarkup,parseCSV,context,runtimeRange,runtimeText,chargeTime,hasChart,cardInfo,chartMarkup,openChart,load,usable};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 if(root)root.WEPBuildBuy=api;
-if(typeof document!=='undefined')document.addEventListener('click',async e=>{const a=e.target.closest('[data-wep-runtime-brand]');if(!a)return;e.preventDefault();try{openChart(await load(a.dataset.wepRuntimeBrand,a.dataset.wepRuntimeSku));}catch(error){alert('Unable to load the chart: '+error.message);}});
+if(typeof document!=='undefined')document.addEventListener('click',async e=>{
+ const calculator=e.target.closest('[data-wep-charge-calculator]');
+ if(calculator){
+  openChargeCalculator(calculator);
+  return;
+ }
+ const a=e.target.closest('[data-wep-runtime-brand]');if(!a)return;e.preventDefault();try{openChart(await load(a.dataset.wepRuntimeBrand,a.dataset.wepRuntimeSku));}catch(error){alert('Unable to load the chart: '+error.message);}});
 })(typeof window!=='undefined'?window:null);
 
 // WEP_COMPACT_ENERGY_CARDS_V1
