@@ -373,7 +373,7 @@
 #app .wep-package-payment-card .wep-build-offer-saving{font-size:11px!important;line-height:1.4;margin-top:5px!important}
 
 /* WEP_BUILD_UPDATE_FEEDBACK_V1 */
-.wep-package-update{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:1000;width:min(460px,calc(100vw - 32px));box-sizing:border-box;box-shadow:0 8px 30px #0003;margin:0;padding:15px 18px;border:1px solid #c9d9e7;border-left:4px solid #245d83;border-radius:10px;background:#f1f7fc;color:#193c55}
+.wep-package-update{position:fixed;pointer-events:none;left:50%;bottom:20px;transform:translateX(-50%);z-index:1000;width:min(460px,calc(100vw - 32px));box-sizing:border-box;box-shadow:0 8px 30px #0003;margin:0;padding:15px 18px;border:1px solid #c9d9e7;border-left:4px solid #245d83;border-radius:10px;background:#f1f7fc;color:#193c55}
 .wep-package-update[hidden]{display:none}.wep-package-update strong{display:block;font-size:17px}.wep-package-update p{margin:4px 0;font-size:14px}.wep-package-update small{font-size:13px}
 .wep-package-update-track{height:7px;overflow:hidden;border-radius:8px;background:#d4e3ed;margin-top:12px}.wep-package-update-track span{display:block;width:35%;height:100%;border-radius:8px;background:#245d83;animation:wep-package-progress 1.4s ease-in-out infinite}
 @keyframes wep-package-progress{from{transform:translateX(-110%)}to{transform:translateX(390%)}}
