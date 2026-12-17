@@ -200,7 +200,7 @@ test('category pages show available workbook spec buttons before and after selec
  assert.doesNotMatch(b.host.innerHTML,/aria-label="Specifications"|spec:B2-Drive/);
  b.click({compactChoice:'subcategory',value:'Handheld'});
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="series"|data-shop-mode|Series options/);
- assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="series"|data-shop-mode|Series options/);
+ assert.match(b.extraHost.innerHTML,/data-compact-group="series"/);
  b.state.seriesFilter='AK';b.state.shopMode='equipment';b.api.render(b.context);
  const selectionHost={innerHTML:'',contains:()=>true};b.context.selectionHost=selectionHost;
  b.api.renderSelectedOptions(selectionHost,b.state);
@@ -229,8 +229,8 @@ test('mower filters hide incompatible subcategories, factory options, specificat
  assert.match(b.host.innerHTML,/aria-label="Power Type".*data-value="Gas"/);
  assert.match(b.host.innerHTML,/wep-category-primary.*data-compact-choice="use".*aria-label="Power Type"/);
  assert.doesNotMatch(b.host.innerHTML,/data-compact-group="(?:deck|power|use)"/);
- assert.match(b.extraHost.innerHTML,/Deck Size/);
- assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="(?:series|use|power)"/);
+ assert.match(b.extraHost.innerHTML,/data-compact-group="series"/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="(?:deck|use|power)"/);
  assert.equal(b.details.hidden,false);
  b.click({compactChoice:'use',value:'Residential'});
  assert.match(b.host.innerHTML,/Zero-Turns.*Armrests.*data-value="Gas"/);
@@ -244,9 +244,18 @@ test('mower filters hide incompatible subcategories, factory options, specificat
  assert.match(b.host.innerHTML,/data-value="Stand-Ons"/);
  b.click({compactChoice:'subcategory',value:'Walk-Behind'});
  assert.equal(b.state.use,'');
- b.click({compactGroup:'deck'});
- assert.match(b.extraHost.innerHTML,/data-value="30"/);
- assert.doesNotMatch(b.extraHost.innerHTML,/data-value="42"/);
+ b.click({compactGroup:'series'});
+ assert.match(b.extraHost.innerHTML,/All Series/);
+ assert.match(b.extraHost.innerHTML,/data-value="TurfMaster"/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/data-value="TimeCutter"/);
+ b.click({compactChoice:'series',value:'TurfMaster'});
+ assert.equal(b.state.seriesFilter,'TurfMaster');
+ b.click({compactChoice:'series',value:''});
+ assert.equal(b.state.seriesFilter,'');
+
+ b.context.generated=true;b.api.render(b.context);
+ assert.match(b.extraHost.innerHTML,/data-compact-group="deck"/);
+ assert.doesNotMatch(b.extraHost.innerHTML,/data-compact-group="series"/);
 });
 
 test('battery systems have a Battery Series heading while equipment series keep Series',()=>{

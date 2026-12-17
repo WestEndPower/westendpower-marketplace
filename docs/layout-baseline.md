@@ -26,7 +26,7 @@ John requested that approved layouts be preserved across later changes (October 
 - Keep compact spacing above and below main navigation in both normal and brand modes. Do not add a divider or extra top padding between navigation and Models / Series.
 - Keep the filter pills and results/comparison bar compact (12px desktop control text). Preserve their actions while reducing padding.
 - Keep the model/series, promotion, package, power, and workbook specification buttons. Show Use in the category toolbar whenever the scoped products have values in their dedicated Use column.
-- Keep the left filter panel on desktop: Brand, Availability, Online Purchase, and applicable workbook F fields.
+- Keep the left filter panel on desktop: Brand, Availability, Online Purchase, and applicable workbook F fields. On the three shopping routes, category pages show Series under More filters in place of Deck Size.
 - On mobile, use the Filters button to open that panel as a drawer, including the compact button controls.
 - Keep the results count, Compare Selected, and Compare All in View. Comparison uses the currently filtered products.
 - Keep the responsive equipment-card grid. The three shopping routes use `universal/marketplace-card.js` for card markup.
