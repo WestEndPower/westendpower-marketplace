@@ -297,14 +297,14 @@
   open='';
  }
  document.addEventListener('change',event=>{
-  if(!current||!document.querySelector('#market-refine.wep-compact-active'))return;
+  if(!current)return;
   const input=event.target;
   if(input.matches?.('input[name="filter-series"]')&&current.seriesHost?.contains(input)){
    current.state.seriesFilter=input.checked?input.value:'';
    current.changed();
    return;
   }
-  if(!input.matches?.('[data-brand]'))return;
+  if(!input.matches?.('[data-brand]')||!document.querySelector('#market-refine.wep-compact-active'))return;
   // Run after the shopping handler has applied the customer's brand selection.
   queueMicrotask(()=>{if(current)render(current);});
  });

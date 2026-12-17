@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-function compact(){const listeners={},window={},document={addEventListener:(event,fn)=>listeners[event]=fn,querySelector:()=>true};vm.runInNewContext(fs.readFileSync('universal/compact-filters.js','utf8'),{window,document,queueMicrotask});return {api:window.WEPCompactFilters,listeners};}
+function compact(hasRefine=true){const listeners={},window={},document={addEventListener:(event,fn)=>listeners[event]=fn,querySelector:()=>hasRefine};vm.runInNewContext(fs.readFileSync('universal/compact-filters.js','utf8'),{window,document,queueMicrotask});return {api:window.WEPCompactFilters,listeners};}
 test('compact groups replace the second row without dropping selected Series, Use, deck or power',()=>{
  const {api,listeners}=compact(),state={seriesFilter:'TimeCutter',use:'Residential',deck:'42',power:'Gas'},host={innerHTML:'',contains:()=>true};
  const rows=[{Series:'TimeCutter',Use:'Residential',CuttingWidth:'42',PowerType:'Gas'},{Series:'TITAN',Use:'Residential',CuttingWidth:'48',PowerType:'Gas'}];
@@ -119,8 +119,8 @@ test('generated page cart cleanup stays on its own origin with a Marketplace bas
  assert.equal(handoff(pages,[],new URL(search).hash,market).history.url,pages+'/pages/test');
 });
 
-function builderCompact(){
- const {api,listeners}=compact(),state={category:'Blowers',subcategory:'Backpack',seriesFilter:'',modelFilter:'',power:'',use:'',deck:'',specFilters:new Map(),packageComponents:new Set(),promoOnly:false},host={innerHTML:'',contains:()=>true};
+function builderCompact(hasRefine=true){
+ const {api,listeners}=compact(hasRefine),state={category:'Blowers',subcategory:'Backpack',seriesFilter:'',modelFilter:'',power:'',use:'',deck:'',specFilters:new Map(),packageComponents:new Set(),promoOnly:false},host={innerHTML:'',contains:()=>true};
  const rows=[{Category:'Blowers',SubCategory:'Backpack',Series:'BR',Model:'BR600',PowerType:'Gas',SortOrder:'5','B1-Engine':'2-MIX','P1-Kit':'T'},{Category:'Blowers',SubCategory:'Backpack',Series:'BR',Model:'BR800',PowerType:'Gas',SortOrder:'6','B1-Engine':'4-MIX'},{Category:'Blowers',SubCategory:'Backpack',Series:'AP',Model:'BGA300',PowerType:'Battery',SortOrder:'2','B1-Engine':'Electric'}];
  const matches=(r,o)=>[['category','Category','ignoreCategory'],['subcategory','SubCategory','ignoreSubcategory'],['seriesFilter','Series','ignoreSeries'],['modelFilter','Model','ignoreModel'],['power','PowerType','ignorePower'],['use','Use','ignoreUse']].every(([key,field,ignore])=>o[ignore]||!state[key]||r[field]===state[key])&&[...state.specFilters].every(([field,values])=>o.ignoreSpecifications||o.ignoreField===field||values.has(r[field]))&&(o.ignorePackage||[...state.packageComponents].every(field=>r[field]==='T'));
  const details={hidden:true},extraHost={innerHTML:'',contains:()=>true,closest:()=>details};
@@ -216,7 +216,7 @@ test('category pages show available workbook spec buttons before and after selec
 });
 
 test('mower filters hide incompatible subcategories, factory options, specifications and power types',()=>{
- const b=builderCompact();b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
+ const b=builderCompact(false);b.context.categoryLayout=true;b.context.generated=false;b.state.category='Mowers';b.state.subcategory='';
  b.context.promotionControl='<label><input type="checkbox"> Promotions</label>';
  b.context.rows=b.api.applyWorkbookSpecButtons([
   {Category:'Mowers',SubCategory:'Zero-Turns',Series:'TimeCutter',Use:'Residential',PowerType:'Gas',CuttingWidth:'42',P1:'Armrests'},
