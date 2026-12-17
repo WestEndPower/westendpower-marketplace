@@ -202,8 +202,9 @@
   const {state,categoryLayout}=context;
   const subcategories=subcategoryButtons(context);
   const useValues=categoryLayout?unique([...builderOptions(context,groups[1]),state.use]):[];
+  const hiddenCategoryGroups=['category','use','power',context.generated?'series':'deck'];
   const groupsInScope=builderGroups(context).filter(group=>{
-   if(group[0]==='subcategory'||(categoryLayout&&['category','series','use','power'].includes(group[0])))return false;
+   if(group[0]==='subcategory'||(categoryLayout&&hiddenCategoryGroups.includes(group[0])))return false;
    const values=builderOptions(context,group,!categoryLayout),selected=builderSelected(group,state);
    if(group[0]==='category')return values.length>1||(!values.length&&selected.length);
    return values.length||selected.length;
