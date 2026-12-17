@@ -202,7 +202,8 @@
   const {state,categoryLayout}=context;
   const subcategories=subcategoryButtons(context);
   const useValues=categoryLayout?unique([...builderOptions(context,groups[1]),state.use]):[];
-  const hiddenCategoryGroups=['category','use','power',context.generated?'series':'deck'];
+  const hiddenCategoryGroups=['category','series','use','power'];
+  if(!context.generated)hiddenCategoryGroups.push('deck');
   const groupsInScope=builderGroups(context).filter(group=>{
    if(group[0]==='subcategory'||(categoryLayout&&hiddenCategoryGroups.includes(group[0])))return false;
    const values=builderOptions(context,group,!categoryLayout),selected=builderSelected(group,state);
@@ -229,8 +230,15 @@
   const clear='<button type="button" class="market-chip" data-compact-action="clear" aria-label="Clear category filters">Clear</button>';
   return {
    main:'<div class="wep-filter-top wep-category-toolbar"><div class="wep-category-subcategories" role="group" aria-label="Subcategories">'+clear+subcategories+'</div>'+factoryOptionButtons(context)+'</div>'+secondRow+groupChoices(context,selected?.[5]?selected:null),
+   series:!context.generated?seriesCheckboxes(context):'',
    extra:standard.length?'<div class="wep-filter-top" role="group" aria-label="Equipment filters">'+groupButtons(standard,state)+'</div>'+groupChoices(context,standard.includes(selected)?selected:null):''
   };
+ }
+ function seriesCheckboxes(context){
+  const values=unique([...builderOptions(context,groups[0]),context.state.seriesFilter]);
+  return seriesOrder(context.rows,values).map(value=>
+   '<label><input type="checkbox" name="filter-series" value="'+esc(value)+'"> <span>'+esc(value)+'</span></label>'
+  ).join('');
  }
  function buildMarkup(context){
   if(context.generated||context.categoryLayout)return builderMarkup(context);
@@ -271,8 +279,14 @@
    if(context.state.power==='Battery'&&lastPower!=='Battery')open='series';
   }
   lastPower=context.state.power;lastSubcategory=context.state.subcategory;current=context;
-  const {main,extra=''}=filterMarkup(context);
+  const {main,extra='',series=''}=filterMarkup(context);
   for(const host of context.hosts.filter(Boolean))updateHost(host,main);
+  if(context.seriesHost){
+   const host=context.seriesHost;
+   updateHost(host,series);
+   host.parentElement.hidden=!series;
+   for(const input of host.querySelectorAll('input'))input.checked=input.value===context.state.seriesFilter;
+  }
   if(context.extraHost){
    context.extraHost.closest('details').hidden=!extra;
    updateHost(context.extraHost,extra);
@@ -283,7 +297,14 @@
   open='';
  }
  document.addEventListener('change',event=>{
-  if(!current||!event.target.matches?.('[data-brand]')||!document.querySelector('#market-refine.wep-compact-active'))return;
+  if(!current||!document.querySelector('#market-refine.wep-compact-active'))return;
+  const input=event.target;
+  if(input.matches?.('input[name="filter-series"]')&&current.seriesHost?.contains(input)){
+   current.state.seriesFilter=input.checked?input.value:'';
+   current.changed();
+   return;
+  }
+  if(!input.matches?.('[data-brand]'))return;
   // Run after the shopping handler has applied the customer's brand selection.
   queueMicrotask(()=>{if(current)render(current);});
  });

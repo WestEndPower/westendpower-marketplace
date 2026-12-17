@@ -1467,17 +1467,19 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const widthHost=$('#market-width');
 
     const extraFilters=$('#market-standard-filters');
+    const seriesFilters=$('#filter-series');
     const compactFilters=state.shopMode==='equipment' && (window.WEPGeneratedCatalog || state.category) && window.WEPCompactFilters;
     $('#market-refine')?.classList.toggle('wep-compact-active',!!compactFilters);
     if(compactFilters){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
       categoryHost.innerHTML='';powerHost.innerHTML='';
       window.WEPCompactFilters.render({rows:DATA.products.map(p=>({...p,Series:productSeries(p)})),state,generated:!!window.WEPGeneratedCatalog,categoryLayout:!!state.category,componentControls:state.category?'':componentNavigation(),promotionControl:groupPromotionControl(),specGroups:state.category?marketplaceFilterHeaders('B'):[],packageGroups:marketplaceGroups('P'),powerContext:marketplacePowerContextGroup(),matches:(row,options)=>(!state.category||clean(row.Category)===state.category)&&(!state.brand.size||state.brand.has(clean(row.BrandID).toUpperCase()))&&marketplaceRowMatches(row,{...options,ignorePromo:true}),
-        hosts:[context,$('#market-mobile-context')],extraHost:extraFilters,selectionHost:$('#market-selected-options'),
+        hosts:[context,$('#market-mobile-context')],extraHost:extraFilters,seriesHost:seriesFilters,selectionHost:$('#market-selected-options'),
         cleared(){$('#market-search').value='';$('#filter-buy-online').checked=false;track('marketplace_clear_filters');},changed(){renderTopFilters();renderSidebar();filterFamilies();}});
       widthHost.hidden=true;widthHost.innerHTML='';return;
     }
     if(extraFilters)extraFilters.closest('details').hidden=true;
+    if(seriesFilters)seriesFilters.parentElement.hidden=true;
 
     if(state.shopMode!=='equipment'){
       powerWrap.hidden=true;categoryPanel.hidden=true;contextPanel.hidden=false;
