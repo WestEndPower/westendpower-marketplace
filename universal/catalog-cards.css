@@ -402,3 +402,42 @@
 .pp-selected-inventory .pp-stock-description{font-size:13px;line-height:1.45;margin:0 0 10px;color:#4c5c51}
 
 #market-app .wep-restored-card .market-card-action-row a.pp-add-cart{display:flex;align-items:center;justify-content:center;gap:4px;text-decoration:none}
+
+.market-sku-picker {
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.market-sku-picker:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.market-sku-dialog {
+  box-sizing: border-box;
+  width: min(460px, calc(100vw - 32px));
+  max-height: 85vh;
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid #9ebda7;
+  border-radius: 12px;
+  background: #fff;
+  color: #173c24;
+}
+.market-sku-dialog::backdrop { background: #0007; }
+.market-sku-dialog h2 { margin: 0 0 12px; font-size: 20px; }
+.market-sku-options { display: grid; gap: 8px; }
+.market-sku-dialog button {
+  padding: 9px 12px;
+  border: 1px solid #9ebda7;
+  border-radius: 6px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.market-sku-options button { display: grid; gap: 4px; text-align: left; }
+.market-sku-options button[aria-current="true"] { border-color: #176c34; background: #eaf4ed; }
+.market-sku-dialog form { margin-top: 12px; text-align: right; }

@@ -3,6 +3,48 @@
  'use strict';
  const clean=value=>String(value??'').trim();
  const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function skuOptionLabel(value){
+  return clean(clean(value).match(/^[^()]+\(([^()]+)\)$/)?.[1]);
+ }
+ function skuOptionGroups(rows){
+  const groups=new Map(),keys=new Map();
+  for(const row of rows){
+   const sku=clean(row.SKU).toUpperCase(),model=clean(row.Model).toUpperCase();
+   if(!sku||sku==='STOP'||sku==='REFERENCE_ONLY'||!model||!skuOptionLabel(row.ProductType))continue;
+   const brand=clean(row.BrandID||row.BrandName).toUpperCase();
+   if(!brand)continue;
+   const key='SKU-OPTIONS|'+JSON.stringify([brand,model,...[row.Category,row.SubCategory,row.PowerType].map(clean)]);
+   if(!groups.has(key))groups.set(key,new Map());
+   groups.get(key).set(row,sku);
+  }
+  for(const [key,group] of groups){
+   if(new Set(group.values()).size>1)for(const row of group.keys())keys.set(row,key);
+  }
+  return keys;
+ }
+ function openSkuPicker(f,opener,options,select){
+  const dialog=document.createElement('dialog');
+  dialog.className='market-sku-dialog';
+  dialog.setAttribute('aria-labelledby','market-sku-title');
+  dialog.innerHTML='<h2 id="market-sku-title">Choose a '+escape(f.model)+' SKU</h2>'+
+   '<div class="market-sku-options">'+options.map(({variant,price,availability,current},index)=>
+    '<button type="button" data-sku-option="'+index+'"'+(current?' aria-current="true" autofocus':'')+'>'+
+    '<strong>'+escape(skuOptionLabel(variant.type))+' · SKU '+escape(variant.sku)+'</strong>'+
+    '<span>'+escape(price)+' · '+escape(availability)+'</span></button>').join('')+
+   '</div><form method="dialog"><button type="submit">Close</button></form>';
+  dialog.addEventListener('click',event=>{
+   const button=event.target.closest('[data-sku-option]');
+   if(button&&select(options[Number(button.dataset.skuOption)].variant))dialog.close();
+  });
+  dialog.addEventListener('close',()=>{
+   dialog.remove();
+   const next=opener.closest('.market-card')?.isConnected?opener:
+    document.querySelector('[data-sku-picker="'+CSS.escape(f.key)+'"]');
+   next?.focus({preventScroll:true});
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+ }
  function expiration(value){
   const raw=clean(value);if(!raw)return '';
   const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(raw),date=match?new Date(+match[1],+match[2]-1,+match[3],12):new Date(raw);
@@ -69,6 +111,7 @@
     selectPackageVariant:()=>{},refreshSelectedCard:()=>refresh(family)};
   }
   const {selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,state}=context;
+  const skuOptionCard=Boolean(f.skuOptionGroup&&!dealer);
   const component=Boolean(f.componentType)||['batteries','chargers'].includes(state.shopMode);
   const equipment=window.WestEndEquipmentPackages;
   const includedBattery=!component&&equipment?.hasIncludedBattery?.(f,context);
@@ -80,9 +123,9 @@
   const batteryMarkup=battery?packages?.render(f,context):null;
   const packageMarkup=component?null:dealer&&compact?context.compactPriceBoxes(f,selectedPriceVariant(f),true):
    batteryMarkup??equipment?.render(f,battery?{...context,emptyBattery:true}:context)??packages?.render(f,context)??null;
-  const v=selectedPriceVariant(f),tool=(compact&&!dealer?context.compactBaseVariant?.(f,v,true):null)||(!component&&(equipment?.tool(f)||packages?.tool(f,context)))||v,heading=clean(tool.description)||clean(f.model)||clean(tool.sku),displaySku=compact?v.sku:tool.sku;
+  const v=selectedPriceVariant(f),tool=(skuOptionCard?v:null)||(compact&&!dealer?context.compactBaseVariant?.(f,v,true):null)||(!component&&(equipment?.tool(f)||packages?.tool(f,context)))||v,heading=clean(tool.description)||clean(f.model)||clean(tool.sku),displaySku=compact?v.sku:tool.sku;
   let product='product.html?'+new URLSearchParams({brand:f.brand,sku:tool.sku||''});
-  try{const url=new URL(clean(tool.marketplaceRow?.ProductURL||tool.productUrl||f.productUrl));if(['http:','https:'].includes(url.protocol))product=url.href;}catch{}
+  try{const url=new URL(clean(tool.marketplaceRow?.ProductURL||tool.productUrl||(!skuOptionCard&&f.productUrl)));if(['http:','https:'].includes(url.protocol))product=url.href;}catch{}
   const build=new URL(equipment?.buildUrl(f,context)||packages?.buildUrl(f,context)||paymentSelectionUrl(f));build.pathname=build.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');
   const viewSku=build.searchParams.get('sku')||v.sku||displaySku;
   const assemblyRow=(f.variants||[]).find(variant=>variant.sku===viewSku)?.marketplaceRow||v.marketplaceRow;
@@ -108,8 +151,8 @@
    (retryImages.length?' data-wep-photo-retries="'+escape(retryImages.join('|'))+'"':'')+'>':'';
   const photoMarkup=imageMarkup+'<span class="wep-card-photo-label"'+(image?' hidden':'')+'>'+photoComingSoon+'</span>';
   const packageSelected=/kit|package/i.test(v.type);
-  const choices=dealer?[]:selectedStock(f)?[{label:packageSelected?'Package:':'MSRP:',v,variants:[v],isPackage:packageSelected}]:priceChoices(f);
-  const specs=Object.entries(Object.values(v.specs||{}).some(clean)?v.specs:f.specs||{}).filter(([,value])=>clean(value));
+  const choices=dealer?[]:(selectedStock(f)||skuOptionCard)?[{label:packageSelected?'Package:':'MSRP:',v,variants:[v],isPackage:packageSelected}]:priceChoices(f);
+  const specs=Object.entries(skuOptionCard||Object.values(v.specs||{}).some(clean)?v.specs||{}:f.specs||{}).filter(([,value])=>clean(value));
   if(battery){
    if(!document.querySelector('link[href*="build-buy.css"]')){const link=document.createElement('link');link.rel='stylesheet';link.href='universal/build-buy.css';document.head.append(link);}
    if(!window.WEPBuildBuy&&!document.querySelector('script[src*="build-buy-tools.js"]')){const script=document.createElement('script');script.src='universal/build-buy-tools.js';document.head.append(script);}
@@ -122,8 +165,11 @@
     context.dealerOffers.map((offer,index)=>'<option value="'+escape(offer.key)+'"'+(index===context.dealerOfferIndex?' selected':'')+'>'+
       escape([offer.variant.model||offer.variant.sku,offer.unit?.store||'Build / Order',offer.unit?'Unit '+(index+1):''].filter(Boolean).join(' · '))+'</option>').join('')+
     '</select></label>':'';
+  const skuDisplay=skuOptionCard&&context.relevantVariants(f).length>1
+   ? '<button type="button" class="market-sku-picker" data-sku-picker="'+escape(f.key)+'" aria-haspopup="dialog" aria-label="SKU '+escape(displaySku)+', choose another SKU">SKU: '+escape(displaySku)+' <span aria-hidden="true">▾</span></button>'
+   : '<span>SKU: '+escape(displaySku)+(dealer||tool.chainsawBarTrial?'':sawHeaderBars(f))+'</span>';
   return '<article class="market-card wep-blended-card wep-restored-card" data-key="'+escape(f.key)+'" data-brand="'+escape(clean(f.brand).toUpperCase())+'">'+
-   '<header class="market-card-head"><h3><strong class="market-card-title" title="'+escape(heading)+'">'+escape(heading)+'</strong><div class="wep-card-sku"><span>SKU: '+escape(displaySku)+(dealer||tool.chainsawBarTrial?'':sawHeaderBars(f))+'</span>'+stockHeaderMarkup(f,compact?v:tool,dealer)+'</div></h3></header>'+
+   '<header class="market-card-head"><h3><strong class="market-card-title" title="'+escape(heading)+'">'+escape(heading)+'</strong><div class="wep-card-sku">'+skuDisplay+stockHeaderMarkup(f,compact?v:tool,dealer)+'</div></h3></header>'+
    promoNote+'<div class="market-card-body"><div class="market-card-overview"><section class="market-card-left">'+
     '<div class="market-image-wrap">'+(dealer?'':banner(compact?v:equipment?.tool(f)||v,context))+'<a class="market-image'+(image?'':' wep-card-photo-placeholder')+'" href="'+escape(product)+'" target="_blank" rel="noopener noreferrer" title="View product details" aria-label="View product details for '+escape(heading)+(image?'':' — '+photoComingSoon)+'">'+photoMarkup+'</a><span class="wep-view-count" data-wep-view-brand="'+escape(f.brand)+'" data-wep-view-sku="'+escape(viewSku)+'" title="Recorded views of selected SKU '+escape(viewSku)+'" hidden></span></div>'+
    '</section>'+
@@ -136,6 +182,6 @@
     '</div><div class="market-card-after-actions"><span class="pp-cart-status" role="status" aria-live="polite"></span>'+
     (component&&!dealer?'':cardFinanceMarkup(f,build.href,Boolean(dealer)))+'</div></section></div></article>';
  }
- window.WestEndMarketplaceCard={render,expiration};
+ window.WestEndMarketplaceCard={render,expiration,skuOptionGroups,openSkuPicker};
 })();
 
