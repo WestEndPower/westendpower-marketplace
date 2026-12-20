@@ -117,7 +117,9 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
     const map=new Map();
 
-    rows.filter(x=>truthy(x.Active)).forEach(p=>{
+    const activeRows=rows.filter(x=>truthy(x.Active));
+    const skuOptionGroups=window.WestEndMarketplaceCard?.skuOptionGroups?.(activeRows);
+    activeRows.forEach(p=>{
       const brand=clean(p.BrandID)||clean(p.BrandName)||'Brand';
       const model=clean(p.Model)||clean(p.Description)||clean(p.SKU);
       const marketplaceFamily=clean(p.MarketplaceFamily);
@@ -146,14 +148,17 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
       const productSku=clean(p.SKU);
       if(!productSku||['STOP','REFERENCE_ONLY'].includes(productSku.toUpperCase()))return;
       // WEP_GREENWORKS_ONE_SKU_V1: each Greenworks SKU has its own card.
-      const key=normalizedBrand==='GREENWORKS' ? 'GREENWORKS|SKU|'+clean(p.SKU).toUpperCase() : normalizedBrand==='TORO' ? toroCard(p).key : normalizedBrand==='STIHL' && /battery/i.test(clean(p.PowerType)) ? (brand+'|BATTERY|'+category+'|'+familyModel).toUpperCase() : ((/^compact tractors?$/i.test(category) ? brand+'|'+familyModel+'|'+clean(p.PowerType) : /^chainsaws?$/i.test(category) ? brand+'|SAW|'+familyModel+'|'+clean(p.PowerType) : brand+'|'+productSku).toUpperCase());
+      const skuOptionGroup=skuOptionGroups?.get(p);
+      const key=skuOptionGroup|| (normalizedBrand==='GREENWORKS' ? 'GREENWORKS|SKU|'+clean(p.SKU).toUpperCase() : normalizedBrand==='TORO' ? toroCard(p).key : normalizedBrand==='STIHL' && /battery/i.test(clean(p.PowerType)) ? (brand+'|BATTERY|'+category+'|'+familyModel).toUpperCase() : ((/^compact tractors?$/i.test(category) ? brand+'|'+familyModel+'|'+clean(p.PowerType) : /^chainsaws?$/i.test(category) ? brand+'|SAW|'+familyModel+'|'+clean(p.PowerType) : brand+'|'+productSku).toUpperCase()));
+      if(skuOptionGroup&&map.get(key)?.variants.some(v=>skuKey(v.sku)===skuKey(p.SKU)))return;
       const rowSort=sortOrderValue(p.SortOrder);
 
       if(!map.has(key)){
         map.set(key,{
           key,
           brand,
-          model:familyModel,
+          skuOptionGroup,
+          model:skuOptionGroup?model:familyModel,
           category:category||'Other',
           subcategory:clean(p.SubCategory),
           power:clean(p.PowerType),
@@ -707,7 +712,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
   // WEP_SERIALIZED_STOCK_V1: stock is an explicit, immutable inventory selection.
   function stockChoices(f){
-    const variants=isCompactTractor(f)?compactVariants(f):f.variants||[];
+    const variants=f.skuOptionGroup?[selectedPriceVariant(f)]:isCompactTractor(f)?compactVariants(f):f.variants||[];
     const inventory=inventorySkuSet(f.brand),choices=[],seen=new Set();
     for(const variant of variants){
       for(const unit of inventory.get(skuKey(variant.sku))?.selections||[]){
@@ -781,6 +786,31 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     });
     document.body.appendChild(dialog);dialog.showModal();
   }
+  function handleSkuPicker(event){
+    const button=event.target.closest('[data-sku-picker]');
+    if(!button)return false;
+    const f=activeFamilies().find(f=>f.key===button.dataset.skuPicker);
+    if(!f?.skuOptionGroup)return true;
+    const choices=relevantVariants(f),current=selectedPriceVariant(f);
+    if(choices.length<2)return true;
+    const labels={'in-stock':'In Stock',incoming:'Incoming','normally-stocked':'Stocked','out-of-stock':'Check Availability'};
+    const options=choices.map(variant=>({
+      variant,
+      current:variant===current,
+      price:variant.price>0?money(variant.price):'Pricing Coming Soon',
+      availability:labels[familyInventoryStatus(f,variant).status]
+    }));
+    window.WestEndMarketplaceCard.openSkuPicker(f,button,options,variant=>{
+      if(variant===current)return true;
+      const index=f.variants.indexOf(variant);
+      const quantity=Math.min(cardSelectionFor(f).quantity,maximumCardQuantity(variant));
+      cardSelections.set(f.key,{index,quantity});
+      f.financePriority=Date.now();
+      refreshSelectedCard(f);
+      return true;
+    });
+    return true;
+  }
   function handleStockToggle(event){
     const open=event.target.closest('[data-stock-open]');
     const button=open||event.target.closest('[data-stock-toggle]');if(!button)return false;
@@ -853,7 +883,13 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
   }
   function refreshSelectedCard(f){
     const host=document.querySelector('.market-card[data-key="'+CSS.escape(f.key)+'"]');
-    if(host){financeCardObserver?.unobserve(host);host.outerHTML=card(f);}fitPriceDescriptions();observeCardFinance();
+    if(host){
+      const restoreSkuFocus=host.contains(document.activeElement)&&document.activeElement.matches('[data-sku-picker]');
+      financeCardObserver?.unobserve(host);
+      host.outerHTML=card(f);
+      if(restoreSkuFocus)document.querySelector('[data-sku-picker="'+CSS.escape(f.key)+'"]')?.focus({preventScroll:true});
+    }
+    fitPriceDescriptions();observeCardFinance();
   }
   function handlePriceSelection(event){
     const control=event.target.closest('[data-price-select]');if(!control)return false;
@@ -1978,6 +2014,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     if(state.shopMode!=='equipment') return variants;
 
     const hasVariantFilters=
+      f?.skuOptionGroup ||
       state.packageComponents.size ||
       state.promoOnly ||
       state.deck || state.use ||
@@ -1989,7 +2026,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 
     const matched=variants.filter(v=>
       v.marketplaceRow &&
-      marketplaceRowMatches(v.marketplaceRow)
+      marketplaceRowMatches(f.skuOptionGroup?{...v.marketplaceRow,Series:productSeries(v.marketplaceRow)}:v.marketplaceRow)
     );
 
     return matched.length ? matched : variants;
@@ -2323,7 +2360,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     const dealerOffer=offers[offerIndex];
     if(dealer&&!dealerOffer)return '';
     if(dealer&&!window.WestEndMarketplaceCard)return '<article class="market-card"><p>Refresh to load this Dealer Special.</p></article>';
-    if(window.WestEndMarketplaceCard)return window.WestEndMarketplaceCard.render(f,{dealerOffer,dealerOffers:offers,dealerOfferIndex:offerIndex,imagePriority:DATA.filtered[0]?.key===f.key?'high':'auto',selectedPriceVariant,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,promoInfo,money,state,DATA,currentPrice,inventoryMarkup,inventoryStatus:familyInventoryStatus,selectPackageVariant,refreshSelectedCard,selectedPriceQuantity,updateCartFloat,track,compactBaseVariant,compactPriceBoxes});
+    if(window.WestEndMarketplaceCard)return window.WestEndMarketplaceCard.render(f,{dealerOffer,dealerOffers:offers,dealerOfferIndex:offerIndex,imagePriority:DATA.filtered[0]?.key===f.key?'high':'auto',selectedPriceVariant,relevantVariants,priceChoices,pricePanel,selectedStock,stockHeaderMarkup,sawHeaderBars,cardFinanceMarkup,paymentSelectionUrl,promoInfo,money,state,DATA,currentPrice,inventoryMarkup,inventoryStatus:familyInventoryStatus,selectPackageVariant,refreshSelectedCard,selectedPriceQuantity,updateCartFloat,track,compactBaseVariant,compactPriceBoxes});
     const first=selectedPriceVariant(f),specs=catalogSpecs(f),url=catalogBuildUrl(f),heading=clean(first.description)||clean(f.model)||clean(first.sku);
     const productUrl='product.html?'+new URLSearchParams({brand:f.brand,sku:first.sku||''}),promo=isCompactTractor(f)?null:promoInfo(first);
     const msrp=Number(first.msrp||first.price||0),price=promo?.type==='sale'?promo.price:msrp;
@@ -2639,6 +2676,7 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
     document.addEventListener('click',e=>{
       if(window.WestEndEquipmentPackages?.handle(e))return;
       if(window.WestEndPackagePricing?.handle(e))return;
+      if(handleSkuPicker(e))return;
       if(handleStockToggle(e))return;
       if(handleCompactSelection(e))return;
       if(handlePriceSelection(e))return;
