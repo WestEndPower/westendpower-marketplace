@@ -24,6 +24,11 @@
   const main=document.querySelector('.hero h1'),params=new URLSearchParams(location.search),brand=clean(params.get('brand')).toUpperCase(),sku=clean(params.get('sku'));
   const lines=['Equipment: '+(clean(main?.textContent)||[brand,sku].filter(Boolean).join(' '))];
   if(brand)lines.push('Brand: '+brand);if(sku)lines.push('Equipment SKU: '+sku);
+  if(inquiry){
+   lines.push('Requested item: '+inquiry.name+' (SKU '+inquiry.sku+')');
+   lines.push('Build & Buy: '+inquiry.url);
+   return lines.join('\n');
+  }
   const included=clean(document.getElementById('wep-package-includes')?.textContent);if(included)lines.push(included);
   const quantity=document.getElementById('equipment-qty');if(quantity)lines.push('Equipment quantity: '+quantity.value);
   const source=document.querySelector('.wep-build-stock>.wep-build-stock-choice select');
@@ -36,11 +41,6 @@
   if(fulfillment)lines.push(clean(fulfillment.selectedOptions[0]?.textContent));
   if(fulfillment?.value==='DELIVERY'){
    const zip=clean(document.getElementById('wep-build-zip')?.value);if(zip)lines.push('Delivery ZIP: '+zip);
-  }
-  if(inquiry){
-   lines.push('Requested item: '+inquiry.name+' (SKU '+inquiry.sku+')');
-   lines.push('Build & Buy: '+inquiry.url);
-   return lines.join('\n');
   }
   // Share a public equipment link, never local preview addresses or inventory identifiers.
   const link=new URL('https://westendpower.github.io/westendpower-marketplace/product-options.html');
