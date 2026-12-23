@@ -142,7 +142,7 @@
   publishItemized(null,message);
   if(!preserveOffers){panel?.querySelectorAll('.wep-payment-rebate-footer,.wep-finance-expiry-footer').forEach(el=>el.remove());setFinanceLayout({}, {primary:'any',dual:false,hasRebate:false});inLieuOutput?.replaceChildren();stopOffers();offerPlan=null;offerRebate=0;syncOfferJoin();if(offerDisclaimer)offerDisclaimer.replaceChildren();output.replaceChildren(note(message||'Configure your package to view current financing.'));promoOutput?.replaceChildren();creditOutput?.replaceChildren();}
   panel.hidden=false;highlightPayment();syncPaymentCards();
-  const price=app.querySelector('.hero .price');if(price)price.textContent=catalogPrice;
+  const price=app.querySelector('.hero .price');if(price&&!price.querySelector('[data-wep-price-contact]'))price.textContent=catalogPrice;
   priceExtra.replaceChildren(note('MSRP','wep-build-msrp'));
   totals.replaceChildren();
   try{
@@ -1063,6 +1063,7 @@
  function syncOptionButtons(){
   for(const button of app.querySelectorAll('.add-option-cart')){
    const choice=optionChoice(button);if(!choice||!['attachment','accessory','part'].includes(choice.dataset.type))continue;
+   if(Number(choice.dataset.price)<=0){button.disabled=true;if(button.textContent!=='Add to Cart')button.textContent='Add to Cart';button.classList.remove('wep-remove-option');continue;}
    if(choice.dataset.wepRequired==='true'){const label=choice.dataset.wepDependencyLabel||'Required with package';button.disabled=true;if(button.textContent!==label)button.textContent=label;button.classList.remove('wep-remove-option');button.setAttribute('aria-label',label+': '+choice.dataset.name);continue;}
    const label=choice.checked?'Remove':'Add to Cart';if(button.textContent!==label)button.textContent=label;
    button.classList.toggle('wep-remove-option',choice.checked);button.setAttribute('aria-label',(choice.checked?'Remove ':'Add to Cart: ')+(choice.dataset.name||button.closest('.card')?.querySelector('h3')?.textContent||choice.dataset.sku));
