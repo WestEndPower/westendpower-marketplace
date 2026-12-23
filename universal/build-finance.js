@@ -670,6 +670,7 @@
  let comparisonDialog,comparisonController,comparisonGeneration=0,comparisonColumns=[],comparisonSnapshot,comparisonTable,comparisonStatus,comparisonMore,comparisonBusy=false,comparisonOpener,comparisonUpdate;
  let comparisonStale=false,comparisonFinancingOnly=mode,comparisonGroupFilter=filter,comparisonLimit=6,comparisonNext,comparisonDetails,comparisonShowDetails=false,comparisonProgramRows=[],comparisonSort,comparisonSortBy='rate',comparisonRanked=false,rankingCancel;
  const comparisonPageSize=6;
+ const comparisonRows=new Map(),comparisonCards=new WeakMap();
  function comparisonPrograms(){return comparisonProgramRows.filter(p=>comparisonGroupFilter==='any'||financeGroup(p)===comparisonGroupFilter);}
  function comparisonFresh(){try{return !!comparisonSnapshot&&JSON.stringify(comparisonSnapshot)===JSON.stringify(compareState());}catch(_){return false;}}
  function comparisonPlan(col){return col.quote?.financePlans?.find(p=>clean(p.brandId).toUpperCase()===comparisonSnapshot?.brandId&&clean(p.program?.ProgramID)===clean(col.program?.ProgramID));}
@@ -683,9 +684,9 @@
   rankingCancel?.();++comparisonGeneration;comparisonController?.abort();endUpdate(comparisonUpdate,'cancel');comparisonBusy=false;comparisonStale=true;
   comparisonStatus.textContent='Your package has changed. Update payments to compare current financing.';renderComparison();
  }
- function renderComparison(){
+ function renderComparison(keepReadyChoices=false){
   if(!comparisonTable)return;
-  comparisonStatus.classList.toggle('wep-chart-status-visible',comparisonStale||comparisonSortBy==='payment'&&!comparisonRanked||!comparisonBusy&&comparisonSnapshot&&!comparisonColumns.some(c=>!c.ineligible));comparisonTable.replaceChildren();comparisonTable.classList.toggle('is-stale',comparisonStale);comparisonTable.setAttribute('aria-busy',String(comparisonBusy));
+  comparisonStatus.classList.toggle('wep-chart-status-visible',comparisonStale||comparisonSortBy==='payment'&&!comparisonRanked||!comparisonBusy&&comparisonSnapshot&&!comparisonColumns.some(c=>!c.ineligible));if(!keepReadyChoices){comparisonTable.replaceChildren();comparisonRows.clear();}comparisonTable.classList.toggle('is-stale',comparisonStale);comparisonTable.setAttribute('aria-busy',String(comparisonBusy));
   const groups=[...(!comparisonFinancingOnly?[['Cash / Credit Card',comparisonColumns.filter(c=>!c.program)]]:[]),['With Rebates',comparisonColumns.filter(c=>c.program&&rebateCompatible(c.program))],['In Lieu of Rebates',comparisonColumns.filter(c=>c.program&&!rebateCompatible(c.program))]];
   for(const [label,cols] of groups){
    if(!cols.length)continue;
@@ -697,9 +698,20 @@
     }
     return number(a.program?.APR||0)-number(b.program?.APR||0)||number(b.program?.TermMonths||0)-number(a.program?.TermMonths||0);
    });
-   const section=document.createElement('section'),heading=document.createElement('h3'),row=document.createElement('div');heading.textContent=label;row.className='wep-finance-compare-row';row.tabIndex=0;row.setAttribute('role','region');row.setAttribute('aria-label',label+' financing options. Scroll horizontally for more.');section.append(heading,row);
-   for(const col of cols.filter(c=>!c.ineligible).slice(0,comparisonLimit)){
-    if(comparisonSortBy==='payment'&&!comparisonRanked&&col.program)continue;
+   let row=comparisonRows.get(label);
+   if(!row){
+    const section=document.createElement('section'),heading=document.createElement('h3');
+    heading.textContent=label;row=document.createElement('div');row.className='wep-finance-compare-row';row.tabIndex=0;
+    row.setAttribute('role','region');row.setAttribute('aria-label',label+' financing options. Scroll horizontally for more.');
+    section.append(heading,row);comparisonTable.append(section);comparisonRows.set(label,row);
+   }
+   const visibleColumns=cols.filter(c=>!c.ineligible&&(comparisonSortBy!=='payment'||comparisonRanked||!c.program)).slice(0,comparisonLimit);
+   const visibleCards=new Set(visibleColumns.map(col=>comparisonCards.get(col)?.card));
+   for(const card of [...row.children])if(!visibleCards.has(card))card.remove();
+   for(const [index,col] of visibleColumns.entries()){
+    // Keep ready buttons and their scroll container mounted while other quotes load.
+    const previous=comparisonCards.get(col);
+    if(keepReadyChoices&&previous?.card.parentNode===row&&previous.quote===col.quote&&previous.error===col.error)continue;
     const card=document.createElement('article');card.className='wep-finance-compare-card';const title=document.createElement('h4');title.textContent=col.program?number(col.program.APR)+'% for '+number(col.program.TermMonths)+' mths':col.method==='cash'?'Cash / Bank Check':'Credit Card';card.append(title);
     const plan=comparisonPlan(col),q=col.quote;
     card.append(note(q?(col.program?(validMoney(plan?.monthlyPayment)?money(plan.monthlyPayment)+' /mo':'Payment needs confirmation'):(validMoney(q.total)?money(q.total):'Total needs confirmation')):col.error||'Waiting for current pricing…','wep-finance-compare-monthly'));
@@ -718,9 +730,11 @@
      }
     }else dl.append(field('Payment details',col.error||'Available when the calculation finishes.'));
     card.append(details);
-    const select=document.createElement('button');select.type='button';select.className='wep-payment-select';select.setAttribute('aria-label','Select '+(col.program?programLabel(col.program):col.method));select.append(title,card.querySelector('.wep-finance-compare-monthly'));if(col.program){const total=note(q&&validMoney(q.total)?money(q.total)+' out the door':'Out-the-door price pending','wep-chart-out-the-door');select.append(total,note(plan&&validMoney(plan.requiredDown)?money(plan.requiredDown)+' down payment':'Required down payment pending','wep-chart-required-down'));}select.classList.add('wep-chart-choice');select.disabled=comparisonStale||!q||pricingIssues(q).length>0||!validMoney(q.total)||!!col.program&&(!validMoney(plan?.monthlyPayment)||!validMoney(plan?.requiredDown));select.onclick=()=>acceptComparison(col);card.prepend(select);row.append(card);
+    const select=document.createElement('button');select.type='button';select.className='wep-payment-select';select.setAttribute('aria-label','Select '+(col.program?programLabel(col.program):col.method));select.append(title,card.querySelector('.wep-finance-compare-monthly'));if(col.program){const total=note(q&&validMoney(q.total)?money(q.total)+' out the door':'Out-the-door price pending','wep-chart-out-the-door');select.append(total,note(plan&&validMoney(plan.requiredDown)?money(plan.requiredDown)+' down payment':'Required down payment pending','wep-chart-required-down'));}select.classList.add('wep-chart-choice');select.disabled=comparisonStale||!q||pricingIssues(q).length>0||!validMoney(q.total)||!!col.program&&(!validMoney(plan?.monthlyPayment)||!validMoney(plan?.requiredDown));select.onclick=()=>acceptComparison(col);card.prepend(select);
+    if(previous?.card.parentNode===row)previous.card.replaceWith(card);
+    else row.insertBefore(card,row.children[index]||null);
+    comparisonCards.set(col,{card,quote:q,error:col.error});
    }
-   comparisonTable.append(section);
   }
   const current=comparisonFresh()&&!comparisonStale&&comparisonColumns.length>0&&comparisonColumns.every(c=>c.ineligible||c.quote&&!c.error&&!pricingIssues(c.quote).length);
   comparisonMore.disabled=comparisonBusy||current;comparisonMore.textContent=comparisonBusy?'Updating…':current?'Programs Updated':'Update Financing';comparisonMore.hidden=false;
@@ -788,12 +802,12 @@
      if(!validMoney(q.total)||plan&&(!validMoney(plan.monthlyPayment)||!validMoney(plan.requiredDown)))throw Error('This payment needs confirmation.');
      col.quote=q;if(pricingIssues(q).length)failed=true;
     }catch(error){if(id!==comparisonGeneration||signal.aborted)return;if(col.program&&error.httpStatus===400&&/not eligible|financed amount.*limits|requires full payment upfront/i.test(error.message))col.ineligible=true;else{failed=true;col.error=pricingFailure(error);}}
-    rankingStatus();renderComparison();
+    rankingStatus();renderComparison(comparisonSortBy==='rate');
    }}
    await Promise.all([next(),next()]);
    if(id===comparisonGeneration&&comparisonFresh()){comparisonRanked=!failed;comparisonStatus.textContent=!comparisonColumns.some(c=>!c.ineligible)?'No eligible financing programs are available for this package.':failed?'Some options could not be confirmed. Update Financing to retry before comparing the lowest payments.':'Payments are current. Select a plan to apply it to your quote.';}
   }catch(error){if(id!==comparisonGeneration||signal.aborted)return;failed=true;updateProblem=pricingFailure(error);comparisonStale=true;comparisonStatus.textContent=pricingFailure(error);}
-  finally{if(id===comparisonGeneration){comparisonBusy=false;renderComparison();}endUpdate(progress,id!==comparisonGeneration||signal.aborted?'cancel':failed?'error':'ready');}
+  finally{if(id===comparisonGeneration){comparisonBusy=false;renderComparison(comparisonSortBy==='rate'&&!comparisonStale);}endUpdate(progress,id!==comparisonGeneration||signal.aborted?'cancel':failed?'error':'ready');}
  }
  async function open(){
   comparisonOpener=document.activeElement;mountComparison();comparisonDialog.hidden=false;comparisonDialog.open=true;
