@@ -86,6 +86,18 @@ function buildPanels(bats,chgs,atts,accs,prts,impls=[]){
  return '<nav class="wep-option-nav" aria-label="Compatible options">'+groups.map(([id,label,count])=>'<button type="button" data-wep-panel="'+id+'" aria-controls="wep-panel-'+id+'" aria-expanded="false">'+label+' ('+count+' Available)</button>').join('')+'</nav>'+groups.map(([id,label,count,html])=>'<div class="wep-option-panel" id="wep-panel-'+id+'" hidden>'+html+'</div>').join('');
 }
 
+function restoreInquiryPosition(){
+ if(!qs.has('inquiryBuild')||!window.WEPCustomerBuild)return;
+ const choice=[...document.querySelectorAll('.option-check')].find(input=>input.dataset.sku===qs.get('inquirySku')&&input.dataset.type===qs.get('inquiryType'));
+ const card=choice?.closest('.card');
+ if(!card)return;
+ const group=card.closest('[data-wep-implement-group-content]');
+ if(group)document.querySelector('[aria-controls="'+group.id+'"]')?.click();
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  card.scrollIntoView({block:'nearest',inline:'center'});
+  card.querySelector('.wep-price-contact,.add-option-cart:not(:disabled)')?.focus({preventScroll:true});
+ }));
+}
 function wireBuildPage(){
  const implementPanel=$('wep-panel-implement');
  if(implementPanel){
@@ -120,7 +132,7 @@ function wireBuildPage(){
  const groupButtons=[...document.querySelectorAll('[data-wep-panel]')];
  const batteryProduct=/battery/i.test(clean(selectedProduct.PowerType));
  // Batteries and chargers are optional additions; keep their panel closed initially.
- const requested=['attachment','accessory'].includes(qs.get('group'))?qs.get('group'):null;
+ const requested=groupButtons.some(button=>button.dataset.wepPanel===qs.get('group'))?qs.get('group'):null;
  const first=requested?groupButtons.find(b=>b.dataset.wepPanel===requested):(batteryProduct?null:groupButtons.find(b=>b.dataset.wepPanel!=='energy'));
  if(requested&&first)requestAnimationFrame(()=>requestAnimationFrame(()=>{first.focus({preventScroll:true});first.scrollIntoView({block:'start'});}));
  if(first){first.setAttribute('aria-expanded','true');$('wep-panel-'+first.dataset.wepPanel).hidden=false;}
@@ -154,12 +166,15 @@ function itemCard(x,type){
  const subtitle=type==='accessory'
    ?(description?'<small>'+esc(description)+'</small>':'')
    :'<small>SKU '+esc(x.SKU)+'</small>'+(description?'<p>'+esc(description)+'</p>':'');
- return '<article class="card'+(energyCard?' wep-energy-card':'')+'"><div class="card-media">'+img(x,name)+'</div><div class="card-body"><h3>'+esc(title)+'</h3>'+subtitle+'<small class="wep-package-included-note" data-package-included-sku="'+esc(x.SKU)+'"'+(packageIncludedSku(x.SKU)?'':' hidden')+'>Included in package</small><p class="card-price">'+(price>0?fmt(price):'Contact Us')+'</p>'+(!energyCard||assemblyAmount(x)>0?setupMarkup(x,type):'')+stockMarkup(x)+'<label class="select-row"><input type="checkbox" class="option-check" data-type="'+esc(type)+'" data-sku="'+esc(x.SKU)+'" data-name="'+esc(name)+'" data-price="'+price+'" data-regular-price="'+money(x.MSRP)+'" data-setup="'+assemblyAmount(x)+'" data-setup-option="'+esc(assemblyCode(x))+'"'+(price<=0?' disabled':'')+'> Add <input class="qty" type="number" min="1" max="20" value="1" data-qty="'+esc(x.SKU)+'" aria-label="Quantity"></label>'+(quoteEnabled()?'<button class="stock-action add-option-cart" data-type="'+esc(type)+'" data-sku="'+esc(x.SKU)+'" type="button"'+(price<=0?' disabled':'')+'>Add to Cart</button>':'')+WEPBuildBuy.cardInfo(x,type,buildContext)+'</div>'+WEPBuildBuy.energySpecs(x,type)+'</article>';
+ return '<article class="card'+(energyCard?' wep-energy-card':'')+'"><div class="card-media">'+img(x,name)+'</div><div class="card-body"><h3>'+esc(title)+'</h3>'+subtitle+'<small class="wep-package-included-note" data-package-included-sku="'+esc(x.SKU)+'"'+(packageIncludedSku(x.SKU)?'':' hidden')+'>Included in package</small><p class="card-price">'+(price>0?fmt(price):implementBrowser?'Contact Us':priceContact(type,x.SKU,name))+'</p>'+(!energyCard||assemblyAmount(x)>0?setupMarkup(x,type):'')+stockMarkup(x)+'<label class="select-row"><input type="checkbox" class="option-check" data-type="'+esc(type)+'" data-sku="'+esc(x.SKU)+'" data-name="'+esc(name)+'" data-price="'+price+'" data-regular-price="'+money(x.MSRP)+'" data-setup="'+assemblyAmount(x)+'" data-setup-option="'+esc(assemblyCode(x))+'"'+(price<=0?' disabled':'')+'> Add <input class="qty" type="number" min="1" max="20" value="1" data-qty="'+esc(x.SKU)+'" aria-label="Quantity"></label>'+(quoteEnabled()?'<button class="stock-action add-option-cart" data-type="'+esc(type)+'" data-sku="'+esc(x.SKU)+'" type="button"'+(price<=0?' disabled':'')+'>Add to Cart</button>':'')+WEPBuildBuy.cardInfo(x,type,buildContext)+'</div>'+WEPBuildBuy.energySpecs(x,type)+'</article>';
 }
 
 
 function powerRank(v){const types=['manual','electric','battery','gas','diesel','hybrid','kerosene','natural gas','propane','tow-behind'];const rank=types.indexOf(String(v??'').trim().toLowerCase());return rank<0?types.length:rank}
 function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!==''&&Number.isFinite(n)?n:Infinity}
+function priceContact(type,sku,name){
+ return '<a class="wep-price-contact" href="#wep-build-contact-launch" aria-haspopup="dialog" data-wep-price-contact="'+esc(sku)+'" data-contact-type="'+esc(type)+'" data-contact-name="'+esc(name)+'">Contact Us</a>';
+}
 function optionSection(title,items,type){
  if(!items.length)return '';
  return '<section class="section"><h2>'+esc(title)+'</h2><div class="grid">'+items.slice().sort((a,b)=>{const av=sortOrderValue(a.SortOrder),bv=sortOrderValue(b.SortOrder);return powerRank(a.PowerType)-powerRank(b.PowerType)||(av===bv?0:av-bv)}).map(x=>itemCard(x,type)).join('')+'</div></section>';
@@ -446,6 +461,26 @@ function packageSpec(){
  });
  return {brandId:selectedBrand.toUpperCase(),sku,items:orderedPackageItems(items)};
 }
+window.WEPBuildInquiryUrl=function(source){
+ const url=new URL(location.href);
+ const spec=packageSpec();
+ if(!url.searchParams.has('configuration'))url.searchParams.set('configuration','inquiry-'+crypto.randomUUID());
+ url.searchParams.delete('cardOptions');
+ url.searchParams.delete('quantity');
+ url.searchParams.delete('inventoryId');
+ url.searchParams.delete('unit');
+ const panel=source.closest('.wep-option-panel');
+ if(panel){
+  url.searchParams.set('group',panel.id.slice('wep-panel-'.length));
+  url.hash=panel.id;
+ }
+ url.searchParams.set('inquirySku',source.dataset.wepPriceContact);
+ url.searchParams.set('inquiryType',source.dataset.contactType);
+ url.searchParams.set('inquiryBuild',window.WEPCustomerBuildLink.encode({
+  version:1,items:spec.items.map(row=>({brandId:spec.brandId,sku:row.sku,type:row.type,quantity:row.qty,setupSelected:row.setupSelected}))
+ }));
+ return url.href;
+};
 function reviewPackage(){
  addPackageToCart();
  // WEP_RETURN_TO_QUOTE_V1
@@ -595,6 +630,7 @@ function wireSummary(basePrice){
   restoreCardSelection(checks);
   $('equipment-qty').addEventListener('input',recalc);
   $('save-options').textContent='Add to Cart';
+  $('save-options').disabled=basePrice<=0;
   $('review-package').addEventListener('click',()=>{try{reviewPackage(packageSpec());}catch(e){$('options-message').textContent=e.message;}});
   document.querySelectorAll('.add-option-cart').forEach(button=>button.addEventListener('click',()=>{
    const check=checks.find(c=>c.dataset.sku===button.dataset.sku&&c.dataset.type===button.dataset.type);check.checked=true;optionRecommendationState()?.change(check.dataset.type+':'+clean(check.dataset.sku).toUpperCase(),true);recalc();
@@ -791,11 +827,12 @@ async function init(){
   const name=clean(product.Model)||clean(product.Description)||sku;
   const base=currentPrice(product);
   $('app').innerHTML=
-   '<section class="hero" data-build-brand="'+esc(selectedBrand)+'" data-build-sku="'+esc(sku)+'"><div class="media">'+img(product,name)+'</div><div><div class="eyebrow wep-build-name">Build &amp; Buy</div><h1 class="wep-build-description">'+esc(clean(product.Description)||name)+'</h1><small class="wep-build-sku">SKU '+esc(sku)+'</small><small id="wep-package-includes"'+(packageInclusions().length?'':' hidden')+'>'+esc(packageInclusions().length?'Includes: '+packageInclusions().join(' · '):'')+'</small><p class="price" data-wep-msrp="'+esc(product.MSRP)+'" data-wep-assembly="'+esc(assemblyCode(product))+'" data-wep-base-price="'+esc(base)+'" data-wep-setup-fee="'+esc(assemblyAmount(product))+'">'+(money(product.MSRP)>0?fmt(money(product.MSRP)):'Contact Us')+'</p>'+(/battery/i.test(clean(product.PowerType))?WEPBuildBuy.costMarkup(product):'')+setupMarkup(product,'tool')+stockMarkup(product)+(quoteEnabled()?'<label>Equipment quantity <input id="equipment-qty" class="qty" type="number" min="1" max="20" value="1"></label>':'')+(WEPBuildBuy.hasChart(buildContext)?'<button id="wep-runtime" class="wep-runtime-button" type="button">Run &amp; Charge Times</button>':'')+'</div></section>'+
+   '<section class="hero" data-build-brand="'+esc(selectedBrand)+'" data-build-sku="'+esc(sku)+'"><div class="media">'+img(product,name)+'</div><div><div class="eyebrow wep-build-name">Build &amp; Buy</div><h1 class="wep-build-description">'+esc(clean(product.Description)||name)+'</h1><small class="wep-build-sku">SKU '+esc(sku)+'</small><small id="wep-package-includes"'+(packageInclusions().length?'':' hidden')+'>'+esc(packageInclusions().length?'Includes: '+packageInclusions().join(' · '):'')+'</small><p class="price" data-wep-msrp="'+esc(product.MSRP)+'" data-wep-assembly="'+esc(assemblyCode(product))+'" data-wep-base-price="'+esc(base)+'" data-wep-setup-fee="'+esc(assemblyAmount(product))+'">'+(base<=0?priceContact('tool',sku,name):fmt(money(product.MSRP)||base))+'</p>'+(/battery/i.test(clean(product.PowerType))?WEPBuildBuy.costMarkup(product):'')+setupMarkup(product,'tool')+stockMarkup(product)+(quoteEnabled()?'<label>Equipment quantity <input id="equipment-qty" class="qty" type="number" min="1" max="20" value="1"></label>':'')+(WEPBuildBuy.hasChart(buildContext)?'<button id="wep-runtime" class="wep-runtime-button" type="button">Run &amp; Charge Times</button>':'')+'</div></section>'+
    buildPanels(bats,chgs,atts,accs,prts,impls)+
    '<section id="wep-itemized-quote" class="section wep-package-review" tabindex="-1" aria-labelledby="wep-itemized-title"><div class="wep-itemized-heading"><div><div class="eyebrow">Your selected equipment &amp; options</div><h2 id="wep-itemized-title">Your Itemized Quote</h2></div><span class="wep-itemized-badge">Updates with your selections</span></div><div id="wep-package-lines" aria-live="polite"></div></section><div class="summary wep-compact-actions" aria-label="Package subtotal and actions"><div class="wep-summary-hidden"><span id="selected-count"></span><span id="selected-merchandise"></span><span id="selected-setup"></span></div><div class="wep-subtotal">Cart subtotal: <strong id="wep-cart-subtotal">$0.00</strong><small>Saved items</small></div><div class="summary-actions"><button id="save-options" type="button">Save Options</button>'+(quoteEnabled()?'<button id="review-package" type="button">Review Quote</button><a class="back" href="cart.html">View Cart</a>':'')+'<button id="wep-print-build" type="button">Print</button></div></div><p id="options-message" role="status"></p><p class="note">Prices and availability are subject to change. Totals reflect your selected equipment, options, payment method and delivery choice. Financing is subject to credit approval. Availability is confirmed before order acceptance. Pricing errors are subject to correction.</p>';
   wireSummary(base);
   wireBuildPage();
+  restoreInquiryPosition();
   if(location.hash==='#wep-itemized-quote')requestAnimationFrame(()=>requestAnimationFrame(()=>{$('wep-itemized-quote')?.scrollIntoView({block:'start'});}));
   if(!implementBrowser&&window.WEPFactoryOptions){
    const changeConfiguration=next=>{
@@ -812,7 +849,7 @@ async function init(){
     const cart=JSON.parse(buildStorage.getItem('wepCart')||'[]');
     const plan=WEPFactoryOptions.transfer({snapshot,current:product,next,brand:selectedBrand,cart,allowed});
     WEPFactoryOptions.persist(plan,buildStorage,sessionStorage);
-    const url=new URL(location.href);url.searchParams.set('sku',nextSku);url.searchParams.set('brand',selectedBrand);url.searchParams.delete('unit');url.searchParams.delete('inventoryId');url.searchParams.delete('cardOptions');url.searchParams.set('quantity',String(plan.draft.items[0].quantity));url.hash='';
+    const url=new URL(location.href);url.searchParams.set('sku',nextSku);url.searchParams.set('brand',selectedBrand);url.searchParams.delete('unit');url.searchParams.delete('inventoryId');url.searchParams.delete('cardOptions');url.searchParams.set('quantity',String(plan.draft.items[0].quantity));for(const key of ['inquiryBuild','inquirySku','inquiryType'])url.searchParams.delete(key);url.hash='';
     if(/battery/i.test(clean(next.PowerType)))url.searchParams.set('stockChoice','orderable');
     window.WEPBuildConfiguration.leave();location.replace(url.href);
    };

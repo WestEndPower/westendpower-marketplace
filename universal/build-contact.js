@@ -4,7 +4,7 @@
  if(document.getElementById('wep-build-contact-launch'))return;
  const clean=value=>String(value??'').trim();
  let stores=[{LocationID:'NM',ShortName:'New Milford',Email:'sales@westendpower.com',Phone:'860-355-8722'},{LocationID:'DA',ShortName:'Danbury',Email:'dawepe@westendpower.com',Phone:'475-444-3901'}];
- let opener,storeChosen=false;
+ let opener,storeChosen=false,inquiry=null;
  const launcher=document.createElement('button');launcher.id='wep-build-contact-launch';launcher.type='button';launcher.setAttribute('aria-label','Contact us');launcher.title='Contact us';launcher.setAttribute('aria-haspopup','dialog');launcher.setAttribute('aria-controls','wep-build-contact-dialog');
  launcher.innerHTML='<svg viewBox="0 0 24 24" width="23" height="23" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.5 8.5 0 0 1-12.3 7.6L3 21l1.9-5.7A8.5 8.5 0 1 1 21 11.5Z"/></svg>';
  const dialog=document.createElement('dialog');dialog.id='wep-build-contact-dialog';dialog.setAttribute('aria-labelledby','wep-build-contact-title');
@@ -24,6 +24,11 @@
   const main=document.querySelector('.hero h1'),params=new URLSearchParams(location.search),brand=clean(params.get('brand')).toUpperCase(),sku=clean(params.get('sku'));
   const lines=['Equipment: '+(clean(main?.textContent)||[brand,sku].filter(Boolean).join(' '))];
   if(brand)lines.push('Brand: '+brand);if(sku)lines.push('Equipment SKU: '+sku);
+  if(inquiry){
+   lines.push('Requested item: '+inquiry.name+' (SKU '+inquiry.sku+')');
+   lines.push('Build & Buy: '+inquiry.url);
+   return lines.join('\n');
+  }
   const included=clean(document.getElementById('wep-package-includes')?.textContent);if(included)lines.push(included);
   const quantity=document.getElementById('equipment-qty');if(quantity)lines.push('Equipment quantity: '+quantity.value);
   const source=document.querySelector('.wep-build-stock>.wep-build-stock-choice select');
@@ -50,14 +55,32 @@
   dialog.querySelector('.wep-build-contact-context').textContent='Regarding: '+(clean(document.querySelector('.hero h1')?.textContent)||'your equipment build');
   const body=clean(question.value)+'\n\n'+buildContext(),method=dialog.querySelector('input[name="wep-build-contact-method"]:checked')?.value;
   const separator=/iPad|iPhone|iPod/i.test(navigator.userAgent)?'&':'?';
-  send.href=method==='text'?sms+separator+'body='+encodeURIComponent(body):'mailto:'+email+'?subject='+encodeURIComponent('Question about '+(clean(document.querySelector('.hero h1')?.textContent)||'my equipment build'))+'&body='+encodeURIComponent(body);
+  const textHref=sms+separator+'body='+encodeURIComponent(body),emailHref='mailto:'+email+'?subject='+encodeURIComponent(inquiry?'Price and availability for '+inquiry.sku:'Question about '+(clean(document.querySelector('.hero h1')?.textContent)||'my equipment build'))+'&body='+encodeURIComponent(body);
+  if(inquiry){textLink.href=textHref;emailLink.href=emailHref;}
+  send.href=method==='text'?textHref:emailHref;
  }
  function show(source){
   opener=source||launcher;
+  if(inquiry)question.value='';
+  inquiry=null;
   if(!storeChosen){const preferred=document.getElementById('wep-build-fulfillment')?.value==='DANBURY'?'DA':'NM';if(stores.some(store=>store.LocationID===preferred))storeSelect.value=preferred;}
   update();if(!dialog.open)dialog.showModal();
  }
  launcher.onclick=()=>show(launcher);
+ document.addEventListener('click',event=>{
+  const link=event.target.closest('[data-wep-price-contact]');
+  if(!link)return;
+  event.preventDefault();
+  try{
+   const url=window.WEPBuildInquiryUrl(link);
+   show(link);
+   inquiry={url,sku:link.dataset.wepPriceContact,name:link.dataset.contactName};
+   question.value='Please check price and availability for '+inquiry.name+' (SKU '+inquiry.sku+').';
+   update();
+  }catch(error){
+   document.getElementById('options-message').textContent=error.message;
+  }
+ });
  dialog.querySelector('[data-contact-close]').onclick=()=>dialog.close();
  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
  dialog.addEventListener('close',()=>opener?.isConnected&&opener.focus({preventScroll:true}));
