@@ -429,7 +429,7 @@
  function pricePreview(target,quote,rebate=0){
   target.replaceChildren();appendManufacturerRebate(target,quote,0);
   if(pricingIssues(quote).length||!validMoney(quote.total)){target.append(note('Complete your package to view total.'));return;}
-  target.append(note(money(quote.total),'wep-package-payment-total'),note(quote.excludedFactoryFreight?.length?'Estimated price — freight extra *':'Out the door price','wep-package-payment-caption'));
+  target.append(note(money(quote.total),'wep-package-payment-total'),note(quote.excludedFactoryFreight?.length?'Estimated price':'Out the door price','wep-package-payment-caption'));
   appendManufacturerRebate(target,quote,rebate);
  }
  function stopOffers(){endUpdate(updateJobs.get('offers'),'cancel');++offersVersion;offersController?.abort();offersBuildKey='';paymentPreviews.clear();}
@@ -550,17 +550,16 @@
   panel.hidden=false;
   const main=quote.lines.find(l=>l.type==='tool'&&clean(l.sku)===snapshot.sku),price=app.querySelector('.hero .price');
   if(!main||!validMoney(main.unitPrice))throw Error('Equipment pricing needs store confirmation.');
-  const title=app.querySelector('.hero h1');let freightMarker=title?.querySelector('.wep-freight-marker');if(main.factoryFreightExcluded&&!freightMarker&&title){freightMarker=document.createElement('sup');freightMarker.className='wep-freight-marker';freightMarker.textContent='*';title.append(document.createTextNode(' '),freightMarker);}else if(!main.factoryFreightExcluded)freightMarker?.remove();
   const msrp=number(price.dataset.wepMsrp);price.textContent=msrp>0?money(msrp):'Contact Us';priceExtra.replaceChildren(note('MSRP','wep-build-msrp'));
   totals.replaceChildren();const dl=document.createElement('dl');
   for(const [name,value] of [['Merchandise',quote.merchandise],['Installation / Set-Up',quote.installation],['Freight',quote.freight],['Local delivery',snapshot.fulfillment==='DELIVERY'?quote.delivery:0],['Package subtotal',quote.subtotal],['Tax',quote.tax],['Total',quote.total]]){
 
    const pendingFreight=quote.excludedFactoryFreight?.length>0;
-   const label=pendingFreight&&name==='Total'?'Estimated total *':name;
-   const display=pendingFreight&&name==='Freight'?(Number(value)>0?money(value)+' + pending *':'To be confirmed *'):validMoney(value)?money(value):'Needs confirmation';
-   const totalRow=field(name==='Freight'?'Special order / factory freight':label,display);dl.append(totalRow);
+   const label=name==='Freight'?'Special order / factory freight'+(pendingFreight?' *':''):pendingFreight&&name==='Total'?'Estimated total':name;
+   const display=pendingFreight&&name==='Freight'?(Number(value)>0?money(value):'To be confirmed'):validMoney(value)?money(value):'Needs confirmation';
+   const totalRow=field(label,display);dl.append(totalRow);
   }totals.append(dl);
-  if(quote.excludedFactoryFreight?.length){const footnote=note('* Additional freight applies to marked items. We’ll confirm the charge before finalizing your order.');footnote.setAttribute('role','note');footnote.style.color='inherit';totals.append(footnote);}
+  if(quote.excludedFactoryFreight?.length){const footnote=note('* Totals include confirmed freight only. We’ll confirm any additional factory freight before finalizing your order.');footnote.setAttribute('role','note');footnote.style.color='inherit';totals.append(footnote);}
   const subtotal=document.getElementById('wep-cart-subtotal');if(subtotal)subtotal.textContent=validMoney(quote.subtotal)?money(quote.subtotal):'Needs confirmation';
   lastResponse=quote;lastSnapshot=snapshot;remember();if(snapshot.paymentMethod==='finance'&&plan)disclaimer(plan);else if(offerPlan)disclaimer(offerPlan);publishItemized(quote);syncPaymentCards();if(!pricingConfirmation(quote))updateOffers(snapshot,quote);
  }
