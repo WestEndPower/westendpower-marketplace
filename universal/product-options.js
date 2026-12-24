@@ -253,7 +253,7 @@ function customPackageCard(kit){
  const canAdd=quoteEnabled()&&kit.items.every(item=>currentPrice(item.row)>0);
  const contents=kit.items.map(({row,qty})=>esc(row.SKU)+' × '+qty).join(' · ');
  const price=kit.items.reduce((total,{row,qty})=>total+currentPrice(row)*qty,0);
- return '<article class="card wep-carousel-card wep-custom-package" data-wep-compact="true"><div class="card-body"><h3>'+esc(kit.name)+'</h3><small>'+contents+'</small><p class="card-price">'+(canAdd?fmt(price):'Contact Us')+'</p><div class="wep-option-actions"><label class="wep-option-qty">Qty <input class="qty" type="number" min="1" max="20" value="1" aria-label="Kit quantity"></label><button class="stock-action" type="button" data-custom-package="'+availableCustomPackages.indexOf(kit)+'"'+(canAdd?'':' disabled')+'>Add to Cart</button></div></div></article>';
+ return '<article class="card wep-carousel-card wep-custom-package" data-wep-compact="true"><div class="card-body"><h3>'+esc(kit.name)+'</h3><small>'+contents+'</small><p class="card-price">'+(canAdd?fmt(price):'Contact Us')+'</p><div class="wep-option-actions"><label class="wep-option-qty">Qty <input class="qty" type="number" min="1" max="20" value="1" aria-label="Kit quantity"></label><button class="stock-action add-option-cart" type="button" data-custom-package="'+availableCustomPackages.indexOf(kit)+'"'+(canAdd?'':' disabled')+'>Add to Cart</button></div><small class="wep-kit-cart-status" role="status"></small></div></article>';
 }
 const implementHPFields=['RequiredEngineHPMin','RequiredEngineHPMax','RequiredPTOHPMin','RequiredPTOHPMax'];
 function hasImplementHPLimits(row){return implementHPFields.some(key=>clean(row[key])!=='');}
@@ -661,9 +661,10 @@ function restoreInstallation(choice,row,currentFee,savedFee){
 }
 window.WEPBuildInstallation={restore:restoreInstallation};
 function addCustomPackage(button,checks){
+ const card=button.closest('.card'),status=card.querySelector('.wep-kit-cart-status');
  try{
   const kit=availableCustomPackages[Number(button.dataset.customPackage)];
-  const kitQty=Number(button.closest('.card').querySelector('.qty').value);
+  const kitQty=Number(card.querySelector('.qty').value);
   if(!Number.isInteger(kitQty)||kitQty<1||kitQty>20)throw Error('Choose a whole kit quantity from 1 to 20.');
   const changes=kit.items.map(({type,row,qty})=>{
    const check=checks.find(c=>c.dataset.type===type&&c.dataset.sku===clean(row.SKU));
@@ -675,12 +676,19 @@ function addCustomPackage(button,checks){
    return {check,input,total,checked:check.checked,value:input.value};
   });
   for(const {check,input,total} of changes){check.checked=true;input.value=total;}
-  try{addPackageToCart();}
-  catch(error){for(const {check,input,checked,value} of changes){check.checked=checked;input.value=value;}throw error;}
+  let restoreStock;
+  try{
+   restoreStock=window.WEPBuildConfiguration?.refreshKitStock?.(kit.items);
+   addPackageToCart();
+  }catch(error){
+   for(const {check,input,checked,value} of changes){check.checked=checked;input.value=value;}
+   restoreStock?.();
+   throw error;
+  }
   for(const {check} of changes)optionRecommendationState()?.change(check.dataset.type+':'+clean(check.dataset.sku).toUpperCase(),true);
   changes.at(-1).check.dispatchEvent(new Event('change',{bubbles:true}));
-  $('options-message').textContent=kitQty+' × '+kit.name+' added to cart as individual items.';
- }catch(error){$('options-message').textContent=error.message;}
+  status.textContent=kitQty+' × '+kit.name+' added to cart.';
+ }catch(error){status.textContent=error.message;}
 }
 function wireSummary(basePrice){
  const checks=[...document.querySelectorAll('.option-check')];
@@ -698,7 +706,7 @@ function wireSummary(basePrice){
   $('save-options').textContent='Add to Cart';
   $('save-options').disabled=basePrice<=0;
   $('review-package').addEventListener('click',()=>{try{reviewPackage(packageSpec());}catch(e){$('options-message').textContent=e.message;}});
-  document.querySelectorAll('.add-option-cart').forEach(button=>button.addEventListener('click',()=>{
+  document.querySelectorAll('.add-option-cart:not([data-custom-package])').forEach(button=>button.addEventListener('click',()=>{
    const check=checks.find(c=>c.dataset.sku===button.dataset.sku&&c.dataset.type===button.dataset.type);check.checked=true;optionRecommendationState()?.change(check.dataset.type+':'+clean(check.dataset.sku).toUpperCase(),true);recalc();
    try{addPackageToCart();button.textContent='Added to Cart';}catch(e){$('options-message').textContent=e.message;}
   }));
