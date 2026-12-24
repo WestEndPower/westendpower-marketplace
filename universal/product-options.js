@@ -81,7 +81,11 @@ function inlineImplementPanel(items){
  }).join('')+'</div><div class="wep-inline-implement-groups">'+groups.map((group,index)=>'<div id="wep-inline-implement-group-'+index+'" data-wep-implement-group-content hidden>'+optionSection(group.name+' ('+group.items.length+' '+(group.items.length===1?'Option':'Options')+')',group.items,'attachment')+'</div>').join('')+'</div></section>';
 }
 function buildPanels(bats,chgs,atts,accs,prts,impls=[]){
- const groups=[['energy','Batteries & Chargers',bats.length+chgs.length,optionSection('Additional Batteries',bats,'battery')+optionSection('Additional Chargers',chgs,'charger')],['implement','Implements',impls.length,inlineImplementPanel(impls)],['attachment','Attachments',atts.length,optionSection('Compatible Attachments',atts,'attachment')],['accessory','Accessories',accs.length,optionSection('Compatible Accessories',accs,'accessory')],['part','Parts',prts.length,optionSection('Maintenance & Replacement Parts',prts,'part')]].filter(x=>x[2]);
+ const options=(type,label,title,rows)=>{
+  const kits=availableCustomPackages.filter(kit=>kit.type===type);
+  return [type,label,rows.length+kits.length,optionSection(title,rows,type,kits)];
+ };
+ const groups=[['energy','Batteries & Chargers',bats.length+chgs.length,optionSection('Additional Batteries',bats,'battery')+optionSection('Additional Chargers',chgs,'charger')],['implement','Implements',impls.length,inlineImplementPanel(impls)],options('attachment','Attachments','Compatible Attachments',atts),options('accessory','Accessories','Compatible Accessories',accs),options('part','Parts','Maintenance & Replacement Parts',prts)].filter(x=>x[2]);
  if(!groups.length)return '<p class="empty">No additional compatible options are currently listed for this SKU.</p>';
  return '<nav class="wep-option-nav" aria-label="Compatible options">'+groups.map(([id,label,count])=>'<button type="button" data-wep-panel="'+id+'" aria-controls="wep-panel-'+id+'" aria-expanded="false">'+label+' ('+count+' Available)</button>').join('')+'</nav>'+groups.map(([id,label,count,html])=>'<div class="wep-option-panel" id="wep-panel-'+id+'" hidden>'+html+'</div>').join('');
 }
@@ -175,9 +179,10 @@ function sortOrderValue(v){const s=String(v??'').trim(),n=Number(s);return s!=='
 function priceContact(type,sku,name){
  return '<a class="wep-price-contact" href="#wep-build-contact-launch" aria-haspopup="dialog" data-wep-price-contact="'+esc(sku)+'" data-contact-type="'+esc(type)+'" data-contact-name="'+esc(name)+'">Contact Us</a>';
 }
-function optionSection(title,items,type){
- if(!items.length)return '';
- return '<section class="section"><h2>'+esc(title)+'</h2><div class="grid">'+items.slice().sort((a,b)=>{const av=sortOrderValue(a.SortOrder),bv=sortOrderValue(b.SortOrder);return powerRank(a.PowerType)-powerRank(b.PowerType)||(av===bv?0:av-bv)}).map(x=>itemCard(x,type)).join('')+'</div></section>';
+function optionSection(title,items,type,kits=[]){
+ if(!items.length&&!kits.length)return '';
+ const cards=items.slice().sort((a,b)=>{const av=sortOrderValue(a.SortOrder),bv=sortOrderValue(b.SortOrder);return powerRank(a.PowerType)-powerRank(b.PowerType)||(av===bv?0:av-bv)}).map(x=>itemCard(x,type));
+ return '<section class="section"><h2>'+esc(title)+'</h2><div class="grid">'+kits.map(customPackageCard).concat(cards).join('')+'</div></section>';
 }
 function implementGroups(items){
  const groups=new Map();
@@ -210,6 +215,45 @@ function compatibilityChoice(row,toolSku,product=selectedProduct||{}){
 }
 function compatibleRows(rows,toolSku,product=selectedProduct||{}){
  return rows.filter(row=>(!clean(row.Active)||trueish(row.Active))&&compatibilityChoice(row,toolSku,product)===true);
+}
+let availableCustomPackages=[];
+function customPackages(packages,tool,product,catalog){
+ const kits=[];
+ for(const row of compatibleRows(packages,tool,product)){
+  const name=clean(row.PackageType);
+  if(!trueish(row.CustomPackage)||!name)continue;
+  const components=new Map();
+  let valid=true;
+  for(const [field,value] of Object.entries(row)){
+   const slot=field.match(/^(Battery|Charger|Attachment|Accessory|Part)SKU(\d+)$/i);
+   if(!slot||!clean(value))continue;
+   const type=slot[1].toLowerCase(),id=clean(value).toUpperCase();
+   const item=catalog[type]?.find(item=>clean(item.SKU).toUpperCase()===id&&WEPBuildBuy.usable(item));
+   const qty=Number(row[slot[1]+'Qty'+slot[2]]);
+   const key=type+':'+id,total=(components.get(key)?.qty||0)+qty;
+   if(!item||!Number.isInteger(qty)||qty<1||total>20){valid=false;break;}
+   components.set(key,{type,row:item,qty:total});
+  }
+  if(!valid||!components.size)continue;
+  const items=[...components.values()];
+  const category=name.match(/^(attachment|accessory|part)\b/i)?.[1].toLowerCase();
+  const type=category||(/shear\s+(pin|bolt)/i.test(name)?'part':items[0].type);
+  kits.push({name,type,items,sort:sortOrderValue(row.SortOrder)});
+ }
+ return kits.sort((a,b)=>a.sort===b.sort?0:a.sort-b.sort);
+}
+function includeCustomComponents(rows,kits,type){
+ const items=new Map(rows.map(row=>[clean(row.SKU).toUpperCase(),row]));
+ for(const kit of kits)for(const component of kit.items){
+  if(component.type===type)items.set(clean(component.row.SKU).toUpperCase(),component.row);
+ }
+ return [...items.values()];
+}
+function customPackageCard(kit){
+ const canAdd=quoteEnabled()&&kit.items.every(item=>currentPrice(item.row)>0);
+ const contents=kit.items.map(({row,qty})=>esc(row.SKU)+' × '+qty).join(' · ');
+ const price=kit.items.reduce((total,{row,qty})=>total+currentPrice(row)*qty,0);
+ return '<article class="card wep-carousel-card wep-custom-package" data-wep-compact="true"><div class="card-body"><h3>'+esc(kit.name)+'</h3><small>'+contents+'</small><p class="card-price">'+(canAdd?fmt(price):'Contact Us')+'</p><div class="wep-option-actions"><label class="wep-option-qty">Qty <input class="qty" type="number" min="1" max="20" value="1" aria-label="Kit quantity"></label><button class="stock-action" type="button" data-custom-package="'+availableCustomPackages.indexOf(kit)+'"'+(canAdd?'':' disabled')+'>Add to Cart</button></div></div></article>';
 }
 const implementHPFields=['RequiredEngineHPMin','RequiredEngineHPMax','RequiredPTOHPMin','RequiredPTOHPMax'];
 function hasImplementHPLimits(row){return implementHPFields.some(key=>clean(row[key])!=='');}
@@ -616,6 +660,28 @@ function restoreInstallation(choice,row,currentFee,savedFee){
  else delete choice.dataset.installChoiceConfirmed;
 }
 window.WEPBuildInstallation={restore:restoreInstallation};
+function addCustomPackage(button,checks){
+ try{
+  const kit=availableCustomPackages[Number(button.dataset.customPackage)];
+  const kitQty=Number(button.closest('.card').querySelector('.qty').value);
+  if(!Number.isInteger(kitQty)||kitQty<1||kitQty>20)throw Error('Choose a whole kit quantity from 1 to 20.');
+  const changes=kit.items.map(({type,row,qty})=>{
+   const check=checks.find(c=>c.dataset.type===type&&c.dataset.sku===clean(row.SKU));
+   if(!check||check.disabled)throw Error('A kit component needs store confirmation.');
+   const input=check.closest('.card').querySelector('[data-qty]');
+   const previous=check.checked?Number(input.value):0;
+   const total=previous+qty*kitQty;
+   if(!Number.isInteger(previous)||previous<0||total>20)throw Error('Choose a smaller kit quantity. Each part line allows up to 20.');
+   return {check,input,total,checked:check.checked,value:input.value};
+  });
+  for(const {check,input,total} of changes){check.checked=true;input.value=total;}
+  try{addPackageToCart();}
+  catch(error){for(const {check,input,checked,value} of changes){check.checked=checked;input.value=value;}throw error;}
+  for(const {check} of changes)optionRecommendationState()?.change(check.dataset.type+':'+clean(check.dataset.sku).toUpperCase(),true);
+  changes.at(-1).check.dispatchEvent(new Event('change',{bubbles:true}));
+  $('options-message').textContent=kitQty+' × '+kit.name+' added to cart as individual items.';
+ }catch(error){$('options-message').textContent=error.message;}
+}
 function wireSummary(basePrice){
  const checks=[...document.querySelectorAll('.option-check')];
  if(quoteEnabled()){
@@ -636,6 +702,7 @@ function wireSummary(basePrice){
    const check=checks.find(c=>c.dataset.sku===button.dataset.sku&&c.dataset.type===button.dataset.type);check.checked=true;optionRecommendationState()?.change(check.dataset.type+':'+clean(check.dataset.sku).toUpperCase(),true);recalc();
    try{addPackageToCart();button.textContent='Added to Cart';}catch(e){$('options-message').textContent=e.message;}
   }));
+  document.querySelectorAll('[data-custom-package]').forEach(button=>button.addEventListener('click',()=>addCustomPackage(button,checks)));
  }
  function recalc(){
   try{syncOptionRequirements();}catch(error){$('options-message').textContent=error.message;return;}
@@ -782,8 +849,8 @@ async function init(){
   if(matches.length>1)throw new Error('This SKU belongs to more than one brand. Return to Marketplace and select the brand.');
   if(matches.length===1){root=matches[0].root;selectedBrand=matches[0].brand;}
   if(!root)throw new Error('Product SKU not found: '+sku);
-  const [products,runtime,batteries,chargers,attachments,accessories,parts,packages,batteryRequirements]=await Promise.all([
-   csv(root+'products.csv'),csv(root+'compatibility-runtime.csv',true),csv(root+'batteries.csv',true),csv(root+'chargers.csv',true),csv(root+'attachments.csv',true),csv(root+'accessories.csv',true),csv(root+'parts.csv',true),csv(root+'packages.csv',true),csv(root+'battery-requirements.csv',true)
+  const [products,runtime,batteries,chargers,attachments,accessories,parts,packages,batteryRequirements,customPackageRows]=await Promise.all([
+   csv(root+'products.csv'),csv(root+'compatibility-runtime.csv',true),csv(root+'batteries.csv',true),csv(root+'chargers.csv',true),csv(root+'attachments.csv',true),csv(root+'accessories.csv',true),csv(root+'parts.csv',true),csv(root+'packages.csv',true),csv(root+'battery-requirements.csv',true),csv(root+'custom-packages.csv',true)
   ]);
   stockLocations=await csv('data/locations.csv').catch(()=>[]);
   const product=products.find(x=>clean(x.SKU)===sku);
@@ -811,13 +878,16 @@ async function init(){
   const chargerIds=idsFromRuntime(compat,'ChargerID',10);
   const bats=buildContext.batteries;
   const chgs=buildContext.chargers;
-  const atts=compatibleRows(attachments,sku).filter(row=>!hasImplementHPLimits(row)).filter(WEPBuildBuy.usable);
+  const optionCatalog={attachment:attachments,accessory:accessories,part:parts};
+  availableCustomPackages=customPackages(customPackageRows,sku,product,optionCatalog);
+  const atts=includeCustomComponents(compatibleRows(attachments,sku).filter(row=>!hasImplementHPLimits(row)).filter(WEPBuildBuy.usable),availableCustomPackages,'attachment');
   const impls=horsepowerImplements(attachments,sku).filter(WEPBuildBuy.usable);
   horsepowerImplementSkus=new Set(impls.map(item=>clean(item.SKU).toUpperCase()));
   if(implementBrowser){renderImplementBrowser(impls);return;}
   const connectionIds=new Set(batteryRequirements.filter(r=>clean(r.ToolSKU)===clean(factoryKit?.tool.SKU||sku)).map(r=>clean(r.RequiredSKU)));
-  const accs=accessories.filter(r=>WEPBuildBuy.usable(r)&&(connectionIds.has(clean(r.SKU))||compatibilityChoice(r,sku)===true));
-  const prts=parts.filter(r=>WEPBuildBuy.usable(r)&&(connectionIds.has(clean(r.SKU))||compatibilityChoice(r,sku)===true));
+  const compatibleOptions=rows=>rows.filter(r=>WEPBuildBuy.usable(r)&&(connectionIds.has(clean(r.SKU))||compatibilityChoice(r,sku)===true));
+  const accs=includeCustomComponents(compatibleOptions(accessories),availableCustomPackages,'accessory');
+  const prts=includeCustomComponents(compatibleOptions(parts),availableCustomPackages,'part');
   requiredPackageComponents=factoryComponentRequirements(product,atts);
   // The same factory equipment flags that supply the package Includes summary.
   const factoryCategories=[['P1-Loader',/^(front\s+)?loaders?$/i],['P2-Backhoe',/^backhoes?$/i],['P3-Mower',/mower/i],['P4-Cab',/^cabs?$/i]];
@@ -846,6 +916,9 @@ async function init(){
      ...compatibleRows(parts,nextSku,next).filter(WEPBuildBuy.usable).map(row=>({type:'part',row})),
      ...nextContext.batteries.map(row=>({type:'battery',row})),...nextContext.chargers.map(row=>({type:'charger',row}))
     ];
+    for(const kit of customPackages(customPackageRows,nextSku,next,optionCatalog))for(const component of kit.items){
+     if(!allowed.some(item=>item.type===component.type&&item.row===component.row))allowed.push(component);
+    }
     const cart=JSON.parse(buildStorage.getItem('wepCart')||'[]');
     const plan=WEPFactoryOptions.transfer({snapshot,current:product,next,brand:selectedBrand,cart,allowed});
     WEPFactoryOptions.persist(plan,buildStorage,sessionStorage);
