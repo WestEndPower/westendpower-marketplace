@@ -811,6 +811,18 @@
  window.WEPBuildInventorySelection=(type,sku,qty)=>sourceChoice(type,clean(sku),Number(qty));
  // Customer configuration changes retain the build, but require fresh stock and payment eligibility.
  window.WEPBuildConfiguration={
+  refreshKitStock(items){
+   if(!inventoryReady)throw Error('Wait for the stock check, then try adding the kit again.');
+   const previous=new Map(items.map(({type,row})=>{
+    const key=sourceKey(type,clean(row.SKU));return [key,stockChoices.get(key)];
+   }));
+   const restore=()=>{
+    for(const [key,choice] of previous){if(choice)stockChoices.set(key,choice);else stockChoices.delete(key);}
+    refreshStockControls();
+   };
+   try{refreshStockControls(new Set(previous.keys()));}catch(error){restore();throw error;}
+   return restore;
+  },
   layout(section){
    const hero=section?.closest('.hero'),middle=hero?.querySelector('.wep-finance-hero-details'),stock=hero?.querySelector('.wep-build-stock'),controls=hero?.querySelector('.wep-build-fulfillment-stack');
    if(!middle||!stock||!controls)return;
@@ -853,7 +865,7 @@
   if(stored?.quoteStockChoice==='orderable'&&(line.type!=='tool'||window.WEPDealerOrderEdit||window.WEPBuildSession))return '';
   return available.length?clean(available[0].selectionId):'';
  }
- function refreshStockControls(){
+ function refreshStockControls(orderableFallback){
   if(!inventoryRows)return;
   const identity=currentIdentity(),saved=cart();
   for(const line of buildLines()){
@@ -865,7 +877,7 @@
    const key=sourceKey(line.type,line.sku),existing=stockChoices.get(key),stored=saved.find(x=>clean(x.brandId).toUpperCase()===identity.brandId&&x.packageId===identity.brandId+':'+identity.sku&&x.type===line.type&&clean(x.sku)===line.sku&&Number(x.quantity)===line.quantity);
    let value=existing?.value;
    if(!existing)value=initialStockChoice(line,available,stored);
-   if(value&&(!available.some(x=>clean(x.selectionId)===value)||exact.length>1))value='__unavailable__';
+   if(value&&(!available.some(x=>clean(x.selectionId)===value)||exact.length>1))value=orderableFallback?.has(key)?'':'__unavailable__';
    stockChoices.set(key,{value,quantity:line.quantity});
    let wrap=inlineMain?line.target.parentElement.querySelector(':scope>.wep-build-stock-choice'):line.target.querySelector('.wep-build-stock-choice');if(!wrap){wrap=document.createElement('label');wrap.className='wep-build-stock-choice';wrap.append(document.createTextNode(line.type==='tool'?'Choose Your Unit':'Availability'));const select=document.createElement('select');select.setAttribute('aria-label','Pricing source for '+line.name);wrap.append(select);if(inlineMain)line.target.after(wrap);else line.target.append(wrap);select.addEventListener('change',()=>{stockChoices.set(key,{value:select.value,quantity:Number(line.type==='tool'?app.querySelector('#equipment-qty').value:[...app.querySelectorAll('[data-qty]')].find(q=>q.dataset.qty===line.sku)?.value)});cartPaused=false;schedule(true);});}
    const select=wrap.querySelector('select');select.replaceChildren();
@@ -904,7 +916,7 @@
   const main=buildLines()[0],value=stockChoices.get(sourceKey('tool',main.sku))?.value;
   const selected=inventoryRows.find(row=>clean(row.sku).toUpperCase()===main.sku.toUpperCase())?.selections?.find(row=>clean(row.selectionId)===value);
   window.WEPBuildSetIncludedEquipment?.(selected?.includedItems||[]);
-  if(value!=='__unavailable__'&&window.WEPBuildSyncRequiredComponents?.(selected?.includedItems||[],main.quantity))refreshStockControls();
+  if(value!=='__unavailable__'&&window.WEPBuildSyncRequiredComponents?.(selected?.includedItems||[],main.quantity))refreshStockControls(orderableFallback);
  }
  let lastInventoryCheck=0,inventoryRetryTimer,inventoryRetryCount=0;
  function inventoryPricingStatus(message,retry=false){
