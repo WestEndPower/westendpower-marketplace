@@ -47,8 +47,8 @@
   const notes=wrap(s.customer.notes||'',470,9);if(notes.length>1)extra.push('Customer notes: '+s.customer.notes);
   const lineItemSize=9, widths=[25,126,207,66,66,66],labels=['QTY','SKU','DESCRIPTION','MSRP','SALE PRICE','TOTAL'];
   const freightIssue=value=>/^Additional freight charges apply\./i.test(String(value||''));
-  const hasAdditionalFreight=s.lines.some(item=>item.freightNote)||s.issues.some(freightIssue);
-  const freightSummary="Additional freight may apply. We'll confirm before finalizing your order.";
+  const hasAdditionalFreight=s.totals.freight===null||s.lines.some(item=>item.freightNote)||s.issues.some(freightIssue);
+  const freightSummary="* Totals include confirmed freight only. We'll confirm additional freight before finalizing.";
   function tableHeader(){let x=left;page.drawRectangle({x:left,y:792-tableTop-20,width,height:20,color:red});labels.forEach((label,i)=>{draw(label,i===0||i===3?x+(widths[i]-bold.widthOfTextAtSize(label,9))/2:i>=4?x+widths[i]-4-bold.widthOfTextAtSize(label,9):x+4,tableTop+5,9,bold,white);x+=widths[i];});return tableTop+20;}
   function makePage(continuation=false){page=doc.addPage([612,792]);header();infoBox(left,'CUSTOMER INFO',s.customer);infoBox(312,'Delivery / Pick-Up Location:',deliveryInfo());box(left,211,width,20);draw('Notes / Instructions:',left+6,216,9,bold);fit((notes[0]||'')+(notes.length>1?' (continued)':''),130,216,446,9);if(continuation)draw('Continued',520,83,8);return tableHeader();}
   const totalRows=D.totalRows(s);
