@@ -73,7 +73,7 @@
   return Math.round((plan.monthlyPayment*term+Number.EPSILON)*100)/100;
  }
  function cachedQuote(body,program){const cached=quoteCache.get(JSON.stringify(body));if(!cached||Date.now()-Date.parse(cached.createdAt)>120000)return null;
-  if(program){const p=cached.financePlans?.find(x=>clean(x.brandId).toUpperCase()===body.items[0].brandId)?.program;if(JSON.stringify(p)!==JSON.stringify(program))return null;}return cached;
+  if(program){const plan=cached.financePlans?.find(x=>clean(x.brandId).toUpperCase()===body.items[0].brandId);const p=plan?.baseAPR===undefined?plan?.program:{...plan.program,APR:plan.baseAPR};if(JSON.stringify(p)!==JSON.stringify(program))return null;}return cached;
  }
  const quoteTransport=window.WEPQuoteTransport?.create({reserve:quoteSlot,send:(body,signal)=>{lastQuote=Date.now();return post('/marketplace-quote',body,signal);}});
  async function packageQuote(body,signal,program){const cached=cachedQuote(body,program);if(cached)return cached;const q=quoteTransport?await quoteTransport.quote(body,signal):await (async()=>{await quoteSlot(signal);lastQuote=Date.now();return post('/marketplace-quote',body,signal);})();if(body.paymentMethod==='finance'&&Object.values(body.financeDownPayments||{}).some(v=>v>0)&&q.downPaymentVersion!==1)throw Error('Down-payment estimates need the updated quote service. Please contact the store.');
@@ -168,7 +168,8 @@
  function pricingFailure(error){if(error.name==='AbortError')return 'Current pricing took too long. Your selections are saved; please retry.';if(error instanceof TypeError||error.message==='Failed to fetch')return 'Could not connect to current pricing. Your selections are saved; listed amounts remain visible. Please retry.';return error.message;}
 
  function invalidate(text,preserveOffers=false){lastResponse=null;lastSnapshot=null;showListedBuild(text,preserveOffers);}
- function programLabel(p){return number(p.APR)+'% APR · '+number(p.TermMonths)+' months'+(clean(p.Lender)?' · '+clean(p.Lender):'');}
+ function hasLtvTiers(program){return clean(program?.LTVTier1MinPercent)!==''||clean(program?.LTVTier2MinPercent)!=='';}
+ function programLabel(p,quoted=false){return number(p.APR)+(hasLtvTiers(p)&&!quoted?'% base APR':'% APR')+' · '+number(p.TermMonths)+' months'+(clean(p.Lender)?' · '+clean(p.Lender):'');}
  function setPrograms(rows,s){
   programs=rows;const chosen=preferred||s.programId,old=paymentSelect.value;
   paymentSelect.replaceChildren(new Option('Choose a payment option',''));for(const [value,label] of [['cash','Cash / Bank Check'],['credit','Credit Card']]){const o=new Option(label,value);paymentSelect.append(o);}
@@ -449,6 +450,7 @@
   if(pricingIssues(quote).length||!validMoney(quote.total)||!validMoney(plan.monthlyPayment)||!validMoney(plan.requiredDown)){target.append(note('Complete your package to view payments.'));return;}
   const monthly=note('','wep-build-finance-monthly'),strong=document.createElement('strong');strong.textContent=money(plan.monthlyPayment);monthly.append(strong,document.createTextNode(' / month (est.)'));target.append(monthly);
   target.append(note(money(plan.requiredDown)+' down payment','wep-finance-rebate-note'));
+  if(Number.isFinite(plan.ltvPercent))target.append(note(plan.ltvPercent.toFixed(2)+'% LTV · '+plan.baseAPR.toFixed(2)+'% base APR'+(plan.ltvAPRAdjustment?' + '+plan.ltvAPRAdjustment+' points':''),'wep-finance-rebate-note'));
   if(rebateCompatible(plan.program))appendManufacturerRebate(target,quote,financeRebate(quote,snapshot));
   if(clean(plan.program.EndDate)){
    const raw=clean(plan.program.EndDate),date=new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+'T12:00:00':raw);
@@ -513,7 +515,7 @@
       const saved=paymentPreviews.get(method),expected=method==='finance'?'compatible':'inlieu';
       if(saved?.program&&financeGroup(saved.program)===expected&&rows.some(p=>clean(p.ProgramID)===clean(saved.program.ProgramID)))continue;
       paymentPreviews.delete(method);target.closest('.wep-package-payment-card')?.querySelectorAll('.wep-payment-rebate-footer,.wep-finance-expiry-footer').forEach(el=>el.remove());
-      target.replaceChildren(note(number(rows[0].APR)+'% APR · '+number(rows[0].TermMonths)+' months*','wep-build-finance-program'),note('Calculating payment…','wep-build-finance-monthly'));target.setAttribute('aria-busy','true');
+      target.replaceChildren(note(programLabel(rows[0])+'*','wep-build-finance-program'),note('Calculating payment…','wep-build-finance-monthly'));target.setAttribute('aria-busy','true');
      }
      syncPaymentCards();
     }
@@ -695,13 +697,13 @@
      const an=validMoney(av)?av:Infinity,bn=validMoney(bv)?bv:Infinity;
      if(an!==bn)return an<bn?-1:1;
     }
-    return number(a.program?.APR||0)-number(b.program?.APR||0)||number(b.program?.TermMonths||0)-number(a.program?.TermMonths||0);
+    return number(comparisonPlan(a)?.program?.APR??a.program?.APR??0)-number(comparisonPlan(b)?.program?.APR??b.program?.APR??0)||number(b.program?.TermMonths||0)-number(a.program?.TermMonths||0);
    });
    const section=document.createElement('section'),heading=document.createElement('h3'),row=document.createElement('div');heading.textContent=label;row.className='wep-finance-compare-row';row.tabIndex=0;row.setAttribute('role','region');row.setAttribute('aria-label',label+' financing options. Scroll horizontally for more.');section.append(heading,row);
    for(const col of cols.filter(c=>!c.ineligible).slice(0,comparisonLimit)){
     if(comparisonSortBy==='payment'&&!comparisonRanked&&col.program)continue;
-    const card=document.createElement('article');card.className='wep-finance-compare-card';const title=document.createElement('h4');title.textContent=col.program?number(col.program.APR)+'% for '+number(col.program.TermMonths)+' mths':col.method==='cash'?'Cash / Bank Check':'Credit Card';card.append(title);
     const plan=comparisonPlan(col),q=col.quote;
+    const card=document.createElement('article');card.className='wep-finance-compare-card';const title=document.createElement('h4');title.textContent=col.program?number(plan?.program?.APR??col.program.APR)+(hasLtvTiers(col.program)&&!plan?'% base APR for ':'% for ')+number(col.program.TermMonths)+' mths':col.method==='cash'?'Cash / Bank Check':'Credit Card';card.append(title);
     card.append(note(q?(col.program?(validMoney(plan?.monthlyPayment)?money(plan.monthlyPayment)+' /mo':'Payment needs confirmation'):(validMoney(q.total)?money(q.total):'Total needs confirmation')):col.error||'Waiting for current pricing…','wep-finance-compare-monthly'));
     if(col.error)card.append(note('Could not confirm this option. Update financing payments to retry.'));
     const details=document.createElement('details'),summary=document.createElement('summary'),dl=document.createElement('dl'),key=col.program?clean(col.program.ProgramID):col.method;summary.textContent='Details';details.append(summary,dl);details.open=comparisonShowDetails;details.className='wep-chart-details';details.hidden=!comparisonShowDetails;
