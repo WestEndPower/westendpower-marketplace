@@ -1,20 +1,34 @@
 (function(root){
  'use strict';
  const clean=v=>String(v??'').trim(),key=v=>clean(v).toUpperCase().replace(/[^A-Z0-9]/g,''),id=item=>item.type+':'+clean(item.sku||item.row.SKU).toUpperCase();
+ function genericSlots(fields,prefix=''){
+  const pattern=new RegExp('^'+prefix+'RECSKU([1-9]\\d*)$');
+  return [...fields].flatMap(([field,sku])=>{
+   const match=field.match(pattern);if(!match||!sku)return [];
+   const n=match[1];
+   return [{sku,quantity:Number(fields.get(prefix+'RECSKU'+n+'QTY')||fields.get(prefix+'RECQTY'+n)||1),slot:Number(n)}];
+  });
+ }
  function slots(row,product){
-  const prefix=key(product.SKU),fields=new Map(Object.entries(row).map(([k,v])=>[key(k),clean(v)])),pattern=new RegExp('^'+prefix+'REC([1-9]\\d*)$');
-  if(!prefix)return [];
-  return [...fields].flatMap(([field,sku])=>{const match=field.match(pattern);if(!match||!sku)return [];const n=match[1];return [{sku,quantity:Number(fields.get(prefix+'RECQTY'+n)||fields.get(prefix+'RECQTYT'+n)||1),slot:Number(n)}];}).sort((a,b)=>a.slot-b.slot);
+  const prefix=key(product.SKU),model=key(product.Model);
+  const fields=new Map(Object.entries(row).map(([field,value])=>[key(field),clean(value)]));
+  const rules=new Map(genericSlots(fields).map(rule=>[rule.slot,rule]));
+  if(model)for(const rule of genericSlots(fields,'GROUP'+model))rules.set(rule.slot,rule);
+  if(prefix){
+   const pattern=new RegExp('^'+prefix+'REC([1-9]\\d*)$');
+   for(const [field,sku] of fields){
+    const match=field.match(pattern);if(!match||!sku)continue;
+    const n=match[1];
+    rules.set(Number(n),{sku,quantity:Number(fields.get(prefix+'RECQTY'+n)||fields.get(prefix+'RECQTYT'+n)||1),slot:Number(n)});
+   }
+  }
+  return [...rules.values()].sort((a,b)=>a.slot-b.slot);
  }
  function packageSlots(rows,product){
   const matching=(rows||[]).filter(row=>key(row.ParentSKU)===key(product.SKU)&&(!clean(row.Active)||/^(T|TRUE|YES|Y|1|X)$/i.test(clean(row.Active))));
   if(matching.length!==1)return [];
   const fields=new Map(Object.entries(matching[0]).map(([field,value])=>[key(field),clean(value)]));
-  return [...fields].flatMap(([field,sku])=>{
-   const match=field.match(/^RECSKU([1-9]\d*)$/);if(!match||!sku)return [];
-   const n=match[1];
-   return [{sku,quantity:Number(fields.get('RECSKU'+n+'QTY')||fields.get('RECQTY'+n)||1),slot:Number(n)}];
-  }).sort((a,b)=>a.slot-b.slot);
+  return genericSlots(fields).sort((a,b)=>a.slot-b.slot);
  }
  // Recommendations are optional. An unavailable recommendation never blocks its parent.
  function plan(selected,catalog,product,{required,excluded=new Set(),installed=()=>false,packageChoice}={}){
