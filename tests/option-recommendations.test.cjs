@@ -85,3 +85,20 @@ test('published Yanmar package recommends a removable bucket with quantity per t
  b.equipmentQuantity.value=3;b.sync();
  assert.equal(b.control(bucket).checked,false);
 });
+
+test('B65A recommends the bucket for the tractor model using attachment RecSKU quantity fields',()=>{
+ const read=name=>parse(fs.readFileSync('brands/yanmar/data/'+name+'.csv','utf8')).rows;
+ const kitSku='B65A-SAP-KIT',small='BBUCKET12-B75P',large='BBUCKET16-B75P';
+ const rows=read('attachments').filter(r=>[kitSku,small,large].includes(r.SKU)).map(row=>({type:'attachment',row}));
+ const kit=rows.find(item=>item.row.SKU===kitSku);
+ for(const [model,bucket] of [['SA223',small],['SA325',large],['SA425',large]]){
+  const product=read('products').find(r=>r.Model===model);
+  assert.ok(product);
+  const selected=[{...kit,quantity:2}];
+  const plan=Rec.plan(selected,rows,product);
+  assert.deepEqual([...plan.items.keys()],['attachment:'+bucket]);
+  assert.equal(plan.items.get('attachment:'+bucket).quantity,2);
+  assert.equal(Rec.plan(selected,rows,product,{excluded:new Set(['attachment:'+bucket])}).items.size,0);
+ }
+ assert.deepEqual(Rec.slots({...kit.row,'TEST-Rec1':small,'TEST-RecQty1':3},{SKU:'TEST',Model:'SA325'}),[{sku:small,quantity:3,slot:1}]);
+});
