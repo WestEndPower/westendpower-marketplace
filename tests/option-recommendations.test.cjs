@@ -6,12 +6,13 @@ function builder(rows,{store=storage(),model='72530',configuration='one'}={}){
  const product={SKU:model,BrandID:'TORO'},controls=rows.map(item=>({checked:false,disabled:false,dataset:{type:item.type,sku:item.row.SKU,name:item.row.Description||item.row.SKU},closest:()=>null})),qty=Object.fromEntries(rows.map(item=>[item.row.SKU,{value:1,readOnly:false}]));
  const window={WEPOptionRecommendations:Rec,WEPBuildSession:{id:configuration}};
  vm.runInNewContext(fs.readFileSync('universal/equipment-package-pricing.js','utf8'),{window,URL,URLSearchParams,Intl});
- const ctx={window,sessionStorage:store,selectedBrand:'toro',sku:model,selectedProduct:product,clean:v=>String(v??'').trim(),CSS:{escape:v=>v},factoryPackageIncludedSkus:new Set(),inventoryPackageIncludes:[],trueish:()=>false,packageIncludedSku:()=>false,WEPBuildBuy:{usable:r=>r.Active!=='F'},batteryRequirementRules:[],
+ const equipmentQuantity={value:1};
+ const ctx={window,$:()=>equipmentQuantity,sessionStorage:store,selectedBrand:'toro',sku:model,selectedProduct:product,clean:v=>String(v??'').trim(),CSS:{escape:v=>v},factoryPackageIncludedSkus:new Set(),inventoryPackageIncludes:[],trueish:()=>false,packageIncludedSku:()=>false,WEPBuildBuy:{usable:r=>r.Active!=='F'},batteryRequirementRules:[],
   compatibilityChoice:r=>window.WestEndEquipmentPackages.compatibility(r,product),document:{querySelectorAll:()=>controls,querySelector:selector=>qty[selector.match(/data-qty="([^"]+)"/)?.[1]]},catalog:rows};
  const source=fs.readFileSync('universal/product-options.js','utf8');vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('let optionRequirementRows='),source.indexOf('function byId('))+'\noptionRequirementRows=catalog;optionRequirementCatalog=catalog;',ctx);
  const control=sku=>controls.find(c=>c.dataset.sku===sku),sync=()=>ctx.syncOptionRequirements();
  function change(sku,checked){const c=control(sku);c.checked=checked;vm.runInContext('optionRecommendationState()',ctx).change(c.dataset.type+':'+sku,checked);sync();}
- return {ctx,window,controls,qty,control,sync,change,store};
+ return {ctx,window,controls,qty,control,sync,change,store,equipmentQuantity};
 }
 const row=(sku,fields={})=>({type:'accessory',row:{SKU:sku,Description:sku,Active:'T','72530':'T',...fields}});
 function fixture(){return [row('P',{'72530-Req1':'R','72530-Qty1':'1','72530-Rec1':'A','72530-RecQty1':'2'}),row('R'),row('A',{'72530-Req1':'B','72530-Qty1':'1'}),row('B')];}
@@ -61,4 +62,26 @@ test('both published snow blades default the two recommended kits on all four mo
 test('builder pages load recommendations before itemized quote code; recommendations keep Remove controls',()=>{
  for(const page of ['product-options.html','choose-implements.html']){const s=fs.readFileSync(page,'utf8');assert.ok(s.indexOf('option-recommendations.js')<s.indexOf('universal/product-options.js'));}
  const source=fs.readFileSync('universal/product-options.js','utf8');assert.match(source,/line\.type!=='tool'&&!line\.required\?'<button type="button" data-review-remove-type/);assert.match(source,/Recommended with /);
+});
+
+test('published Yanmar package recommends a removable bucket with quantity per tractor',()=>{
+ const model='YT359AVXHAC-LB',bucket='BBUCKET18-B85P',loader='YL610B-YT35P',backhoe='B85-YT3P-KIT';
+ const packages=parse(fs.readFileSync('brands/yanmar/data/packages.csv','utf8')).rows;
+ const pkg=packages.find(row=>row.ParentSKU===model);
+ assert.equal(pkg.AttachmentSKU1,loader);
+ assert.equal(pkg.AttachmentSKU2,backhoe);
+ assert.equal(pkg.AttachmentSKU3,'');
+ const b=builder([row(bucket)],{model});
+ b.ctx.packages=packages;
+ vm.runInContext('packageRecommendationRules=window.WEPOptionRecommendations.packageSlots(packages,selectedProduct)',b.ctx);
+ b.sync();
+ assert.equal(b.control(bucket).checked,true);
+ assert.equal(b.control(bucket).disabled,false);
+ assert.equal(b.control(bucket).dataset.wepRecommendationLabel,'Recommended with this package');
+ assert.equal(b.qty[bucket].value,1);
+ b.equipmentQuantity.value=2;b.sync();
+ assert.equal(b.qty[bucket].value,2);
+ b.change(bucket,false);
+ b.equipmentQuantity.value=3;b.sync();
+ assert.equal(b.control(bucket).checked,false);
 });
