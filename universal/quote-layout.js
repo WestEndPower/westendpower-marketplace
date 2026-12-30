@@ -16,7 +16,7 @@
   for(const l of q.lines){const r=metadata.get(id(l))||{};const values=[number(l.baseUnitPrice),number(r.MSRP),number(l.unitPrice)].filter(v=>v!==null);l.regularUnitPrice=values.length?Math.max(...values):null;
    l.freightNote=(l.type==='attachment'&&['RequiredEngineHPMin','RequiredEngineHPMax','RequiredPTOHPMin','RequiredPTOHPMax'].some(k=>number(r[k])>0))?'Additional freight charges apply. We’ll contact you to confirm the freight charge before finalizing your order.':'';
   }
-  q.customerRebateDetails=[];
+  q.customerRebateDetails=(q.customerRebateDetails||[]).filter(r=>r.productOfferId);
   for(const l of q.lines){const r=metadata.get(id(l)),amount=number(r?.RebateToCustomer);if(!r||!(amount>0)||!active(r,q.createdAt))continue;
    const plan=q.financePlans?.find(p=>String(p.brandId).toUpperCase()===String(l.brandId).toUpperCase()),compatible=!plan||!/^(F|FALSE|NO|N|0)$/i.test(String(plan.program?.RebateCompatible||''));
    const actual=number(l.customerRebate),base=number(l.baseUnitPrice),discount=number(l.discount)||0,expected=Math.round(amount*l.quantity*100)/100;
