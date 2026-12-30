@@ -6,12 +6,22 @@
   if(!prefix)return [];
   return [...fields].flatMap(([field,sku])=>{const match=field.match(pattern);if(!match||!sku)return [];const n=match[1];return [{sku,quantity:Number(fields.get(prefix+'RECQTY'+n)||fields.get(prefix+'RECQTYT'+n)||1),slot:Number(n)}];}).sort((a,b)=>a.slot-b.slot);
  }
+ function packageSlots(rows,product){
+  const matching=(rows||[]).filter(row=>key(row.ParentSKU)===key(product.SKU)&&(!clean(row.Active)||/^(T|TRUE|YES|Y|1|X)$/i.test(clean(row.Active))));
+  if(matching.length!==1)return [];
+  const fields=new Map(Object.entries(matching[0]).map(([field,value])=>[key(field),clean(value)]));
+  return [...fields].flatMap(([field,sku])=>{
+   const match=field.match(/^RECSKU([1-9]\d*)$/);if(!match||!sku)return [];
+   const n=match[1];
+   return [{sku,quantity:Number(fields.get('RECSKU'+n+'QTY')||fields.get('RECQTY'+n)||1),slot:Number(n)}];
+  }).sort((a,b)=>a.slot-b.slot);
+ }
  // Recommendations are optional. An unavailable recommendation never blocks its parent.
- function plan(selected,catalog,product,{required,excluded=new Set(),installed=()=>false}={}){
+ function plan(selected,catalog,product,{required,excluded=new Set(),installed=()=>false,packageChoice}={}){
   const desired=new Map(),warnings=new Set(),roots=new Set(selected.map(id));
-  function walk(item,path=[]){
+  function walk(item,path=[],rules=slots(item.row,product)){
    if(path.includes(id(item)))return;
-   for(const rule of slots(item.row,product)){
+   for(const rule of rules){
     const target=catalog.find(p=>key(p.row.SKU)===key(rule.sku)),quantity=item.quantity*rule.quantity;
     if(target&&installed(target.row))continue;
     if(!target||!Number.isInteger(rule.quantity)||rule.quantity<1||!Number.isInteger(quantity)||quantity<1||quantity>20){warnings.add('Some recommended items are unavailable. Contact the store for help.');continue;}
@@ -23,6 +33,7 @@
     for(const child of dependencies)walk({...child,parent:next.parent},[...path,id(item),targetId]);
    }
   }
+  if(packageChoice)walk({type:'tool',row:product,quantity:packageChoice.quantity},[],packageChoice.rules);
   for(const item of [...selected,...(required?required(selected):[])])walk(item);
   return {items:desired,warnings:[...warnings]};
  }
@@ -33,5 +44,5 @@
   function change(itemId,checked){automatic.delete(itemId);if(checked)excluded.delete(itemId);else excluded.add(itemId);save();}
   return {excluded,automatic,change,save};
  }
- const api={slots,plan,createState};if(typeof module==='object'&&module.exports)module.exports=api;if(root)root.WEPOptionRecommendations=api;
+ const api={slots,packageSlots,plan,createState};if(typeof module==='object'&&module.exports)module.exports=api;if(root)root.WEPOptionRecommendations=api;
 })(typeof window==='undefined'?null:window);

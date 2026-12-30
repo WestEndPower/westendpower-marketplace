@@ -323,7 +323,8 @@ function factoryComponentRequirements(product,attachments){
    if(!parent)continue;
    const parentQty=Number(clean(assembly['RequiredSKU'+i+'Qty'])||1);
    for(let j=1;j<=2;j++){
-    const id=clean(assembly['SKU'+i+'Requires'+j]);if(!id)continue;
+    const id=clean(assembly['SKU'+i+'Requires'+j]);
+    if(!id||packageRecommendationRules.some(rule=>rule.sku.toUpperCase()===id.toUpperCase()))continue;
     const row=attachments.find(row=>clean(row.SKU)===id),quantity=parentQty*Number(clean(assembly['SKU'+i+'Requires'+j+'Qty'])||1);
     if(!row||!Number.isInteger(quantity)||quantity<1)throw Error('A required package component needs store confirmation.');
     components.set(id,{sku:id,type:'attachment',name:clean(row.Description)||id,quantity});
@@ -361,7 +362,7 @@ window.WEPBuildSyncRequiredComponents=function(includedItems,mainQuantity){
  }
  return changed;
 };
-let optionRequirementRows=[],optionRequirementCatalog=[];
+let optionRequirementRows=[],optionRequirementCatalog=[],packageRecommendationRules=[];
 const optionRequirementState=new Map();
 let recommendationState=null,recommendationDesired=new Map(),recommendationWarning='';
 function optionRecommendationState(){
@@ -375,7 +376,8 @@ function syncOptionRecommendations(){
   const item=optionRequirementRows.find(item=>key(c)===item.type+':'+clean(item.row.SKU).toUpperCase());
   return item?[{...item,quantity:Number(document.querySelector('[data-qty="'+CSS.escape(c.dataset.sku)+'"]')?.value)}]:[];
  });
- const result=window.WEPOptionRecommendations.plan(selected,optionRequirementRows.filter(p=>WEPBuildBuy.usable(p.row)),selectedProduct,{excluded:state.excluded,required:items=>[...optionRequirementPlan(items).values()],installed:row=>packageIncludedSku(row.SKU)});
+ const packageChoice=packageRecommendationRules.length?{rules:packageRecommendationRules,quantity:Number($('equipment-qty')?.value||1)}:undefined;
+ const result=window.WEPOptionRecommendations.plan(selected,optionRequirementRows.filter(p=>WEPBuildBuy.usable(p.row)),selectedProduct,{excluded:state.excluded,packageChoice,required:items=>[...optionRequirementPlan(items).values()],installed:row=>packageIncludedSku(row.SKU)});
  recommendationDesired=result.items;recommendationWarning=result.warnings.join(' ');
  for(const check of controls){
   const id=key(check),item=recommendationDesired.get(id),qty=document.querySelector('[data-qty="'+CSS.escape(check.dataset.sku)+'"]');
@@ -387,7 +389,7 @@ function syncOptionRecommendations(){
   if(check.disabled&&check.dataset.wepRequired!=='true'){recommendationWarning='Some recommended items are unavailable. Contact the store for help.';continue;}
   if(!check.checked||state.automatic.has(id)||(check.dataset.wepAutoRequired==='true'&&!optionRequirementState.get(id)?.checked)){state.automatic.add(id);check.checked=true;qty.value=item.quantity;}
   const parent=controls.find(c=>key(c)===item.parent);
-  check.dataset.wepRecommended='true';check.dataset.wepRecommendationParent=item.parent;check.dataset.wepRecommendationLabel='Recommended with '+(parent?.dataset.name||'selected equipment');
+  check.dataset.wepRecommended='true';check.dataset.wepRecommendationParent=item.parent;check.dataset.wepRecommendationLabel='Recommended with '+(parent?.dataset.name||(item.parent==='tool:'+sku.toUpperCase()?'this package':'selected equipment'));
  }
  state.save();
 }
@@ -864,6 +866,7 @@ async function init(){
   const product=products.find(x=>clean(x.SKU)===sku);
   if(!product)throw new Error('Product SKU not found: '+sku);
   selectedProduct=product;
+  packageRecommendationRules=window.WEPOptionRecommendations?.packageSlots(packages,product)||[];
   batteryRequirementRules=batteryRequirements;
   try{factoryKit=window.WEPKitComponents?.definition(product,products,packages,{batteries,chargers,attachments,accessories,parts})||null;}catch(error){factoryKit=null;console.warn(error.message);}
 
@@ -888,12 +891,13 @@ async function init(){
   const chgs=buildContext.chargers;
   const optionCatalog={attachment:attachments,accessory:accessories,part:parts};
   availableCustomPackages=customPackages(customPackageRows,sku,product,optionCatalog);
-  const atts=includeCustomComponents(compatibleRows(attachments,sku).filter(row=>!hasImplementHPLimits(row)).filter(WEPBuildBuy.usable),availableCustomPackages,'attachment');
+  const packageRecommended=row=>packageRecommendationRules.some(rule=>rule.sku.toUpperCase()===clean(row.SKU).toUpperCase())&&compatibilityChoice(row,sku)!==false;
+  const atts=includeCustomComponents(attachments.filter(row=>!hasImplementHPLimits(row)&&WEPBuildBuy.usable(row)&&(compatibilityChoice(row,sku)===true||packageRecommended(row))),availableCustomPackages,'attachment');
   const impls=horsepowerImplements(attachments,sku).filter(WEPBuildBuy.usable);
   horsepowerImplementSkus=new Set(impls.map(item=>clean(item.SKU).toUpperCase()));
   if(implementBrowser){renderImplementBrowser(impls);return;}
   const connectionIds=new Set(batteryRequirements.filter(r=>clean(r.ToolSKU)===clean(factoryKit?.tool.SKU||sku)).map(r=>clean(r.RequiredSKU)));
-  const compatibleOptions=rows=>rows.filter(r=>WEPBuildBuy.usable(r)&&(connectionIds.has(clean(r.SKU))||compatibilityChoice(r,sku)===true));
+  const compatibleOptions=rows=>rows.filter(r=>WEPBuildBuy.usable(r)&&(connectionIds.has(clean(r.SKU))||compatibilityChoice(r,sku)===true||packageRecommended(r)));
   const accs=includeCustomComponents(compatibleOptions(accessories),availableCustomPackages,'accessory');
   const prts=includeCustomComponents(compatibleOptions(parts),availableCustomPackages,'part');
   requiredPackageComponents=factoryComponentRequirements(product,atts);
