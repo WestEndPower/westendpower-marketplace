@@ -440,7 +440,7 @@
   offerDisclaimer.replaceChildren();
   if(!plan?.program){offerDisclaimer.append(note('Manufacturer rebates and financing offers depend on current program eligibility. See payment options for your package.'));return;}
   const p=plan.program;
-  offerDisclaimer.append(note((clean(p.Lender)?clean(p.Lender)+'. ':'')+'Estimated payment for this configured package. '+money(plan.requiredDown)+' down; '+money(plan.applicationFee||0)+' application fee included. Subject to credit approval. '+(/^(F|FALSE|NO|N|0)$/i.test(clean(p.RebateCompatible))?'This financing offer is in lieu of customer rebates. ':'')+'Final lender payment may vary. See your quote for financing details.'));
+  offerDisclaimer.append(note((clean(p.Lender)?clean(p.Lender)+'. ':'')+'Estimated payment for this configured package. '+money(plan.requiredDown)+' down; '+money(plan.applicationFee||0)+' application fee included. Subject to credit approval. '+(!rebateCompatible(p)?(clean(p.ProductOfferID)==='YANMAR-1000'?'Qualifying Close The Sale purchases can receive the product rebate. Other customer rebates are excluded. ':'This financing offer is in lieu of customer rebates. '):'')+'Final lender payment may vary. See your quote for financing details.'));
   for(const t of [...new Set([p.Disclaimer,p.Disclosure,p.Requirements,p.Terms].map(clean).filter(Boolean))])offerDisclaimer.append(note(t));
   try{const u=new URL(clean(p.ApplicationURL));if(u.protocol==='https:'){const a=document.createElement('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Apply for Financing ↗';a.onclick=remember;offerDisclaimer.append(a);}}catch(_){}
  }
@@ -451,7 +451,9 @@
   const monthly=note('','wep-build-finance-monthly'),strong=document.createElement('strong');strong.textContent=money(plan.monthlyPayment);monthly.append(strong,document.createTextNode(' / month (est.)'));target.append(monthly);
   target.append(note(money(plan.requiredDown)+' down payment','wep-finance-rebate-note'));
   if(Number.isFinite(plan.ltvPercent))target.append(note(plan.ltvPercent.toFixed(2)+'% LTV · '+plan.baseAPR.toFixed(2)+'% base APR'+(plan.ltvAPRAdjustment?' + '+plan.ltvAPRAdjustment+' points':''),'wep-finance-rebate-note'));
-  if(rebateCompatible(plan.program))appendManufacturerRebate(target,quote,financeRebate(quote,snapshot));
+  const productOffers=quote.customerRebateDetails||[];
+  for(const offer of productOffers)target.append(note(offer.name+' · '+money(offer.amount)+' included','wep-finance-rebate-note'));
+  if(!productOffers.length&&rebateCompatible(plan.program))appendManufacturerRebate(target,quote,financeRebate(quote,snapshot));
   if(clean(plan.program.EndDate)){
    const raw=clean(plan.program.EndDate),date=new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw+'T12:00:00':raw);
    if(Number.isFinite(date.getTime())){const footer=document.createElement('div');footer.className='wep-finance-expiry-footer';footer.append(note('Ends '+date.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}),'wep-rebate-expiry'));target.closest('.wep-package-payment-card')?.append(footer);}
