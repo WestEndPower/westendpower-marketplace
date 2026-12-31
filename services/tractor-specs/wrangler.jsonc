@@ -5,7 +5,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
-    "TRACTOR_SPECS_MODEL": "gpt-5-mini"
+    "TRACTOR_SPECS_MODEL": "gpt-6.1-terra"
   },
   "ratelimits": [
     {"name": "LOOKUP_LIMIT", "namespace_id": "865183", "simple": {"limit": 4, "period": 60}}

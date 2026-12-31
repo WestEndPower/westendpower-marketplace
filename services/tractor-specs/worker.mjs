@@ -59,7 +59,7 @@ async function searchSpecs(brand, model, domains, env, signal) {
     method: 'POST', signal,
     headers: {Authorization: 'Bearer ' + env.OPENAI_API_KEY, 'Content-Type': 'application/json'},
     body: JSON.stringify({
-      model: env.TRACTOR_SPECS_MODEL || 'gpt-5-mini', store: false, reasoning: {effort: 'low'}, max_output_tokens: 2600,
+      model: env.TRACTOR_SPECS_MODEL || 'gpt-6.1-terra', store: false, reasoning: {effort: 'low'}, max_output_tokens: 2600,
       instructions: specification, input: JSON.stringify({brand, model}),
       tools: [{type: 'web_search', ...(domains.length ? {filters: {allowed_domains: domains}} : {})}],
       tool_choice: 'required', include: ['web_search_call.action.sources'],

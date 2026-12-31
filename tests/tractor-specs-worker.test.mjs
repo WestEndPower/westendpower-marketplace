@@ -17,6 +17,7 @@ function searched(specs, sources = [source]) {
 test('AI lookup restricts the first search to manufacturer sources and returns only documented values', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async (_url, options) => {
     const input = JSON.parse(options.body);
+    assert.equal(input.model, 'gpt-6.1-terra');
     assert.deepEqual(input.tools[0].filters.allowed_domains, ['yanmartractor.com', 'yanmar.com']);
     return searched({modelMatched: true, engineHp: 21.5, lift: null, hitch: 'Limited Category 1', sourceUrls: [source.url]});
   });

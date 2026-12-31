@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shop Implements | West End Power Equipment</title>
-<link rel="stylesheet" href="universal/implements.css">
+<link rel="stylesheet" href="universal/implements.css?v=lookup-links1">
 <script defer src="universal/package-components.js"></script>
 <script defer src="universal/build-buy-tools.js"></script>
 <script defer src="universal/implement-finder-rules.js"></script>
-<script defer src="universal/implement-finder.js"></script>
+<script defer src="universal/implement-finder.js?v=lookup-links1"></script>
 </head>
 <body>
 <header class="site-header"><div><a href="shop-by-product.html">West End Power Equipment</a><nav aria-label="Marketplace"><a href="shop-by-product.html">Shop by Product</a><a href="cart.html">Cart</a></nav></div></header>
@@ -25,9 +25,16 @@
       <label>Rear 3-point lift at 24 in. (lb) <input type="number" min="0.01" step="any" name="lift"></label>
       <label>Outside rear tire width (in.) <input type="number" min="0.01" step="any" name="width"></label>
     </div>
-    <div class="actions"><button type="button" id="lookup">Find my specs with AI</button><button type="reset">Clear</button>
+    <div class="actions"><button type="reset">Clear</button>
       <label class="check"><input type="checkbox" name="fullWidth" disabled> Covers both rear tire tracks</label></div>
+    <div class="actions" role="group" aria-label="Look up tractor specs">
+      <strong>Look up tractor specs</strong>
+      <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT<span class="new-tab-label"> (opens in a new tab)</span></a>
+      <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Gemini<span class="new-tab-label"> (opens in a new tab)</span></a>
+      <button type="button" id="copy-lookup-prompt">Copy lookup prompt</button>
+    </div>
     <p id="lookup-status" role="status" hidden></p>
+    <label id="lookup-prompt-fallback" hidden>Lookup prompt <textarea id="lookup-prompt" readonly rows="4"></textarea></label>
   </form>
   <section id="browse" aria-label="Shop implements">
     <div id="categories" class="category-grid" aria-label="Implement types"></div>
@@ -44,9 +51,6 @@
 <dialog id="contact-dialog" aria-labelledby="contact-title"><h2 id="contact-title">Contact West End Power</h2>
   <label>Store <select id="contact-store"><option value="NM">New Milford</option><option value="DA">Danbury</option></select></label>
   <div class="actions"><a id="email" class="primary" href="mailto:sales@westendpower.com">Email Us</a><a id="text" href="sms:+18603558722">Text Us</a><a id="call" href="tel:+18603558722">Call Us</a><button id="contact-back" type="button">Back</button></div>
-</dialog>
-<dialog id="lookup-dialog" aria-labelledby="lookup-title"><h2 id="lookup-title">Review tractor specs</h2><p id="lookup-review-note"></p><ul id="lookup-values"></ul><div id="lookup-sources"></div>
-  <div class="actions"><form method="dialog"><button>Back</button></form><button type="button" id="apply-specs">Use these specs</button></div>
 </dialog>
 </body>
 </html>

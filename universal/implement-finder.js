@@ -9,8 +9,8 @@
     NM: {email: 'sales@westendpower.com', text: '+18603558722', phone: '+18603558722'},
     DA: {email: 'dawepe@westendpower.com', text: '+14754443901', phone: '+12037923030'}
   };
-  let rows = [], selectedCategory = '', contactRow = null, activeRow = null, lookupReview = null;
-  let lookupController, returnToFit = false;
+  let rows = [], selectedCategory = '', contactRow = null, activeRow = null;
+  let returnToFit = false;
 
   function node(tag, text, attrs = {}) {
     const element = document.createElement(tag);
@@ -194,76 +194,40 @@
   $('contact-back').onclick = () => $('contact-dialog').close();
   $('contact-dialog').addEventListener('close', () => { if (returnToFit) $('fit-dialog').showModal(); });
 
-  function lookupMessage(message) {
-    $('lookup-status').hidden = false;
-    $('lookup-status').textContent = message;
+  function clearLookupPrompt() {
+    $('lookup-status').hidden = true;
+    $('lookup-prompt-fallback').hidden = true;
   }
-  function reviewLookup(result, input) {
-    const specs = Object.entries(result.specs || {}).filter(([key, value]) =>
-      fields.includes(key) && !['brand', 'model'].includes(key) && ['string', 'number'].includes(typeof value) && rules.clean(value));
-    const sources = (result.sources || []).filter(source => /^https:\/\//i.test(source.url));
-    const caution = result.manufacturerVerified ? 'Review these values and confirm they match your tractor configuration.' :
-      'Manufacturer specs couldn’t be verified. Confirm these values before relying on the match.';
-    lookupMessage(caution);
-    $('lookup-review-note').textContent = caution;
-    $('lookup-values').replaceChildren(...specs.map(([key, value]) => node('li', rules.labels[key] + ': ' + value)));
-    $('lookup-sources').replaceChildren(...sources.map(source => {
-      const paragraph = node('p');
-      paragraph.append(node('a', source.title || 'View source', {href: source.url, target: '_blank', rel: 'noopener noreferrer'}));
-      return paragraph;
-    }));
-    lookupReview = {input, specs, caution};
-    $('apply-specs').disabled = !specs.length;
-    $('lookup-dialog').showModal();
-  }
-  $('lookup').onclick = async () => {
+  $('copy-lookup-prompt').onclick = async () => {
     const {brand, model} = tractor();
-    if (!brand || !model) {
-      lookupMessage('Enter your tractor brand and model to look up specs.');
-      form.elements[brand ? 'model' : 'brand'].focus();
-      return;
-    }
-    lookupController?.abort();
-    lookupController = new AbortController();
-    const controller = lookupController;
-    $('lookup').disabled = true;
-    lookupMessage('Looking up manufacturer specs…');
+    const prompt = [
+      'Find the official manufacturer specifications for tractor make ' + (brand || '[enter make]') +
+        ', model ' + (model || '[enter model]') + '. Link to the manufacturer’s spec sheet or operator’s manual for this exact model.',
+      'List engine HP, rear PTO HP, 3-point hitch category (including Limited Cat 1 if applicable), rear 3-point lift capacity in pounds measured 24 inches behind the hitch, and outside rear tire width in inches for the stated tire configuration.',
+      'Keep engine HP separate from PTO HP. Use the rear 3-point lift rating at 24 inches. If a spec or configuration cannot be verified from the manufacturer, leave it blank and identify what is missing.'
+    ].join('\n\n');
+    const status = $('lookup-status');
+    const fallback = $('lookup-prompt-fallback');
     try {
-      const response = await fetch('https://westendpower-tractor-specs.westendpower-nm.workers.dev/tractor-specs', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({brand, model}),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(55000)])
-      });
-      const result = await response.json();
-      if (!response.ok) throw Error(result.error || 'Lookup is unavailable.');
-      if (!controller.signal.aborted && tractor().brand === brand && tractor().model === model) reviewLookup(result, {brand, model});
-    } catch (error) {
-      if (!controller.signal.aborted) lookupMessage('Manufacturer specs couldn’t be verified. Enter any specs you know or contact West End.');
-    } finally {
-      if (lookupController === controller) $('lookup').disabled = false;
+      await navigator.clipboard.writeText(prompt);
+      fallback.hidden = true;
+      status.textContent = 'Prompt copied. Paste it into ChatGPT or Gemini.';
+    } catch {
+      fallback.hidden = false;
+      const field = $('lookup-prompt');
+      field.value = prompt;
+      field.select();
+      status.textContent = 'Copy the selected prompt and paste it into ChatGPT or Gemini.';
     }
-  };
-  $('apply-specs').onclick = () => {
-    if (!lookupReview) return;
-    const {input, specs, caution} = lookupReview;
-    const current = tractor();
-    if (current.brand === input.brand && current.model === input.model) {
-      for (const [key, value] of specs) form.elements[key].value = value;
-      lookupMessage(caution);
-      render();
-    }
-    $('lookup-dialog').close();
+    status.hidden = false;
   };
   form.addEventListener('input', event => {
-    if (['brand', 'model'].includes(event.target.name)) {
-      lookupController?.abort();
-      $('lookup-status').hidden = true;
-    }
+    if (['brand', 'model'].includes(event.target.name)) clearLookupPrompt();
     if (rows.length) render();
   });
   form.addEventListener('submit', event => event.preventDefault());
   form.addEventListener('reset', () => {
-    lookupController?.abort();
-    $('lookup-status').hidden = true;
+    clearLookupPrompt();
     setTimeout(render, 0);
   });
   async function start() {
