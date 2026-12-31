@@ -1,0 +1,13 @@
+{
+  "name": "westendpower-tractor-specs",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "TRACTOR_SPECS_MODEL": "gpt-5-mini"
+  },
+  "ratelimits": [
+    {"name": "LOOKUP_LIMIT", "namespace_id": "865183", "simple": {"limit": 4, "period": 60}}
+  ]
+}

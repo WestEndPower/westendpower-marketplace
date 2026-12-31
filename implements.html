@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop Implements | West End Power Equipment</title>
+<link rel="stylesheet" href="universal/implements.css">
+<script defer src="universal/package-components.js"></script>
+<script defer src="universal/build-buy-tools.js"></script>
+<script defer src="universal/implement-finder-rules.js"></script>
+<script defer src="universal/implement-finder.js"></script>
+</head>
+<body>
+<header class="site-header"><div><a href="shop-by-product.html">West End Power Equipment</a><nav aria-label="Marketplace"><a href="shop-by-product.html">Shop by Product</a><a href="cart.html">Cart</a></nav></div></header>
+<main>
+  <h1>Implements</h1>
+  <form id="tractor-specs">
+    <h2>Find implements for your tractor</h2>
+    <div class="spec-inputs">
+      <label>Brand <input name="brand" maxlength="48" placeholder="e.g. Yanmar"></label>
+      <label>Model <input name="model" maxlength="60" placeholder="e.g. SA223"></label>
+      <label>Engine HP <input type="number" min="0.01" step="any" name="engineHp"></label>
+      <label>PTO HP <input type="number" min="0.01" step="any" name="ptoHp"></label>
+      <label>3-point hitch category <select name="hitch"><option value="">Choose if known</option><option>Category 0</option><option>Limited Category 1</option><option>Category 1</option><option>Category 2</option><option>Category 3</option><option>Category 4</option></select></label>
+      <label>Rear 3-point lift at 24 in. (lb) <input type="number" min="0.01" step="any" name="lift"></label>
+      <label>Outside rear tire width (in.) <input type="number" min="0.01" step="any" name="width"></label>
+    </div>
+    <div class="actions"><button type="button" id="lookup">Find my specs with AI</button><button type="reset">Clear</button>
+      <label class="check"><input type="checkbox" name="fullWidth" disabled> Covers both rear tire tracks</label></div>
+    <p id="lookup-status" role="status" hidden></p>
+  </form>
+  <section id="browse" aria-label="Shop implements">
+    <div id="categories" class="category-grid" aria-label="Implement types"></div>
+    <p id="status" role="status">Loading implements…</p>
+    <div id="products" class="implement-grid"></div>
+  </section>
+  <section id="build" hidden aria-labelledby="build-title"><a href="implements.html" id="return-to-results">Back to Implements</a>
+    <div id="build-content"></div><p id="cart-message" role="status"></p></section>
+  <footer><button type="button" id="contact">Contact Us</button><a href="cart.html">View Cart</a></footer>
+</main>
+<dialog id="fit-dialog" aria-labelledby="fit-title"><h2 id="fit-title">Confirm fit before ordering</h2><ul id="fit-checks"></ul>
+  <div class="actions"><form method="dialog"><button>Back</button></form><button id="fit-contact" type="button">Contact Us</button><a id="continue-to-build" class="primary" href="implements.html">Continue to Build &amp; Buy</a></div>
+</dialog>
+<dialog id="contact-dialog" aria-labelledby="contact-title"><h2 id="contact-title">Contact West End Power</h2>
+  <label>Store <select id="contact-store"><option value="NM">New Milford</option><option value="DA">Danbury</option></select></label>
+  <div class="actions"><a id="email" class="primary" href="mailto:sales@westendpower.com">Email Us</a><a id="text" href="sms:+18603558722">Text Us</a><a id="call" href="tel:+18603558722">Call Us</a><button id="contact-back" type="button">Back</button></div>
+</dialog>
+<dialog id="lookup-dialog" aria-labelledby="lookup-title"><h2 id="lookup-title">Review tractor specs</h2><p id="lookup-review-note"></p><ul id="lookup-values"></ul><div id="lookup-sources"></div>
+  <div class="actions"><form method="dialog"><button>Back</button></form><button type="button" id="apply-specs">Use these specs</button></div>
+</dialog>
+</body>
+</html>

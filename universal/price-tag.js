@@ -169,7 +169,7 @@
    msrp = '<span class="price-msrp">MSRP' + (price.amount === price.msrp ? '' : ' ' + msrpAmount) + '</span>';
   }
   const copy = '<h2>' + esc(label) + '</h2><div class="price-values' +
-   (sale ? ' on-sale' : '') + '"><strong>' + money(price?.amount) + '</strong>' + msrp + '</div>' +
+   (sale ? ' on-sale' : '') + '"><strong>' + (price?.contactUrl ? '<a href="' + esc(price.contactUrl) + '">Contact Us</a>' : money(price?.amount)) + '</strong>' + msrp + '</div>' +
    (included ? '<p class="included-equipment">' + esc(included) + '</p>' : '') +
    notes.filter(Boolean).map(note => '<p>' + esc(note) + '</p>').join('');
   return '<section class="price ' + cssClass + '">' +
@@ -224,12 +224,12 @@
   let svg = '';
   if (makeQr) {
    const qr = makeQr(0, 'M');
-   qr.addData(url.href);
+   qr.addData(offers.implementUrl || url.href);
    qr.make();
    svg = qr.createSvgTag({cellSize: 1, margin: 4, scalable: true});
   }
   const label = 'Buy & Build ' + (clean(product.Model) || product.SKU);
-  return '<a class="gas-model-qr" href="' + esc(url.href) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' +
+  return '<a class="gas-model-qr" href="' + esc(offers.implementUrl || url.href) + '" target="_blank" rel="noopener" aria-label="' + esc(label) + '">' +
    (svg || 'Buy &amp; Build') + '</a>';
  }
 
@@ -293,7 +293,7 @@
   const msrpOnly = offers.dealerSpecial === true ||
    (Boolean(offers.inventoryId || offers.unitRef) && offers.dealerSpecial !== false);
   const amount = msrpOnly ? msrp : (sale ?? msrp);
-  const sourceLabel = offers.error && !offers.orderable ? '' : offers.inventoryId ? 'In Stock' : 'Special Order';
+  const sourceLabel = offers.implementUrl ? '' : offers.error && !offers.orderable ? '' : offers.inventoryId ? 'In Stock' : 'Special Order';
   const stockLabel = [sourceLabel, offers.store].filter(Boolean).join(' · ');
   const specs = Array.from({length: 20}, (_, i) => i + 1).flatMap(i => {
    const label = clean(product['SpecLabel' + i]), value = clean(product['SpecValue' + i]);
@@ -312,8 +312,9 @@
    '</h1><p>SKU ' + esc(product.SKU) + (stockLabel ? ' · <strong>' + esc(stockLabel) + '</strong>' : '') + '</p></div></section>' +
    '<div class="gas-details"><div class="gas-photo">' +
    (image ? '<img alt="' + esc(title) + '" src="' + esc(image) + '">' : '') +
+   (offers.photoNote ? '<span>' + esc(offers.photoNote) + '</span>' : '') +
    '<span class="gas-no-photo" hidden>Product photo unavailable</span></div><div class="gas-specs">' +
-   priceBox(msrpOnly ? 'MSRP' : 'Unit price', {amount, msrp, onSale: !msrpOnly && sale !== null && amount < msrp, showMsrp: !msrpOnly},
+   priceBox(msrpOnly ? 'MSRP' : 'Unit price', {amount, msrp, onSale: !msrpOnly && sale !== null && amount < msrp, showMsrp: !msrpOnly, contactUrl: offers.contactUrl},
     ['Before tax and any applicable setup or freight'], 'gas-unit-price', modelQr(product, profile, makeQr, offers), included) +
    (specMarkup ? '<dl aria-label="Equipment specifications">' + specMarkup + '</dl>' : '') + chargeNote + '</div></div>' +
    '<section class="gas-payments" aria-live="polite">' + paymentMarkup(product, profile.id, offers) + '</section>' +
@@ -321,6 +322,7 @@
  }
 
  function paymentMarkup(product, brand, offers) {
+  if (offers.contactUrl) return '<h2>Payment options</h2><p><a href="' + esc(offers.contactUrl) + '">Contact Us</a></p>';
   const url = new URL('product-options.html', location.href);
   url.search = new URLSearchParams({brand, sku: product.SKU, quantity: '1'});
   if (offers.unitRef) url.searchParams.set('unit', offers.unitRef);
@@ -330,16 +332,17 @@
   const stockPricing = Boolean(offers.inventoryId || offers.unitRef || offers.dealerSpecial);
   const {cash, credit, finance} = stockPricing ? {} : offers;
   const complete = '<span class="gas-payment-caption">Out-the-door price</span>';
-  const card = (method, label, value, details) => '<a class="gas-payment-card gas-payment-' + method + '" href="' + esc(url.href) +
+  const card = (method, label, value, details) => '<a class="gas-payment-card gas-payment-' + method + '" href="' + esc(offers.implementUrl || url.href) +
    '" target="_blank" rel="noopener"><h3>' + esc(label) + '</h3>' +
    (value ? '<strong>' + value + '</strong>' : '') + details +
    '<span class="gas-payment-link" aria-hidden="true">Open Build &amp; Buy ↗</span></a>';
   const cardTotal = quote => quote ? format.format(quote.total) : '';
   const retry = '<span class="gas-payment-caption">' +
-   (stockPricing ? 'See price in Build &amp; Buy' : 'Confirm with store') + '</span>';
+   (stockPricing || offers.implementUrl ? 'See price in Build &amp; Buy' : 'Confirm with store') + '</span>';
   const methodCards = card('cash', 'Cash / Bank Check', cardTotal(cash), cash ? complete : retry) +
    card('credit', 'Credit Card', cardTotal(credit), credit ? complete : retry);
-  let financeCard = card('finance', 'Financing', '', offers.financeUnavailable
+  let financeCard = card('finance', 'Financing', '', offers.implementUrl
+   ? '<span class="gas-payment-caption">Confirm with store</span>' : offers.financeUnavailable
    ? '<span class="gas-payment-caption">No eligible offer currently listed</span>' : retry);
   let financingTerms = '';
   if (finance) {
@@ -369,18 +372,44 @@
    const params = new URLSearchParams(location.search);
    const brand = window.WESTEND_BRANDS[key(params.get('brand'))];
    if (!brand) throw Error('Choose a unit in the marketplace to open its price tag.');
-   const products = (await loadTable(brand.dataRoot, 'products', true)).filter(Kit.active);
+   const implement = brand.id === 'YANMAR' && params.get('implement') === '1';
+   if (implement) await import('./implement-finder-rules.js');
+   const products = (await loadTable(brand.dataRoot, implement ? 'attachments' : 'products', true))
+    .filter(implement ? window.WEPImplementFinder.isImplement : Kit.active);
    const product = products.find(row => key(row.SKU) === key(params.get('sku')));
    if (!product) throw Error('This unit is unavailable in the published catalog.');
    const dealerSpecial=params.get('dealerSpecial')==='1';
    const battery = isBattery(product);
-   if (!dealerSpecial && !battery && !isGas(product)) throw Error('Showroom price tags are available for battery and gas tools.');
+   if (!implement && !dealerSpecial && !battery && !isGas(product)) throw Error('Showroom price tags are available for battery and gas tools.');
    const versions = battery && !dealerSpecial ? tools.versions(products, product) : [];
    const selected = versions.find(row => key(row.SKU) === key(params.get('selected'))) || product;
    const runtime = battery && !dealerSpecial ? await loadTable(brand.dataRoot, 'compatibility-runtime') : [];
    app.dataset.brand = brand.id;
    document.title = (clean(selected.Model) || selected.SKU) + ' | Showroom Price Tag';
-   if (dealerSpecial || !battery || !hasRuntime(selected, versions, runtime)) {
+   if (implement) {
+    const finder = new URL('implements.html', location.href);
+    const values = new URLSearchParams(params.get('return') || '');
+    const rules = window.WEPImplementFinder;
+    for (const field of [...Object.keys(rules.labels), 'category', 'fullWidth']) {
+     const value = values.get(field);
+     if (value) finder.searchParams.set(field, value);
+    }
+    finder.searchParams.set('sku', product.SKU);
+    finder.hash = 'implement-' + product.SKU;
+    const photo = rules.photo(product) || rules.categoryImage(product);
+    const payable = (Kit.activeSale(product) ?? Kit.amount(product.MSRP)) > 0;
+    const contact = new URL(finder);
+    contact.searchParams.set('contact', '1');
+    const qr = await import('./vendor/qrcode-generator.js').catch(() => null);
+    app.classList.add('gas-sheet');
+    app.innerHTML = equipmentTag({...product, ImageURL:photo}, brand, qr?.default, {
+     implementUrl: payable ? finder.href : contact.href,
+     contactUrl: payable ? '' : contact.href,
+     photoNote: !rules.photo(product) && photo ? 'Category photo' : ''
+    });
+    const title = app.querySelector('.gas-product h1');
+    if (title) fitGasTitle(title);
+   } else if (dealerSpecial || !battery || !hasRuntime(selected, versions, runtime)) {
     app.classList.add('gas-sheet');
     const signal = AbortSignal.timeout(25000);
     const timedOut = new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), {once: true}));
