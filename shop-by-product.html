@@ -2630,6 +2630,7 @@ root.WestEndPayments={programExpirationLabel,inventory,selectInventory,programs,
     const browseRows=categoryBrowseRows().filter(row=>!isComponentCategory(row.Category));
     if(!state.promoOnly)browseRows.push(...componentCategoryRows());
     const categories=distinct(browseRows.map(row=>clean(row.Category)).filter(Boolean));
+    if(!state.promoOnly&&!categories.includes('Implements'))categories.push('Implements');
 
     if(state.category){
       categoryPanel.hidden=true;
@@ -2638,6 +2639,7 @@ root.WestEndPayments={programExpirationLabel,inventory,selectInventory,programs,
       categoryPanel.hidden=false;
 
       categoryHost.innerHTML=categories.length?categories.sort((a,b)=>a.localeCompare(b)).map((category,categoryIndex)=>{
+        if(category==='Implements'&&!state.promoOnly)return '<article class="shop-tile shop-carousel" data-count="1" aria-label="Implements"><h2 class="shop-tile-heading"><a class="shop-tile-name" href="implements.html">Implements</a></h2><div class="shop-carousel-window"><div class="shop-slide"><div class="shop-subtile"><a class="shop-subimage" href="implements.html" aria-label="View all implements"><img loading="lazy" src="brands/yanmar/images/implements/rotary-cutters.jpg" alt=""></a><a class="shop-sublabel" href="implements.html">View All</a></div><div class="shop-product-powers"></div></div></div></article>';
         const rows=browseRows.filter(row=>clean(row.Category)===category);
         const subs=distinct(rows.map(p=>clean(p.SubCategory)).filter(Boolean)).sort((a,b)=>a.localeCompare(b)).slice(0,4);
         const choices=subs.length?subs:[''];
