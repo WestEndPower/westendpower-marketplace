@@ -7,7 +7,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { encode, parse, sync } = require('../scripts/marketplace-sync.cjs');
 
-test('STIHL publish preserves image links and finds JPGs by exact SKU, compact SKU, or model', t => {
+test('STIHL publish uses exact or compact SKU photos before workbook links and skips model matching', t => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'wep-stihl-images-'));
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
   const source = path.join(fixture, 'configurator');
@@ -35,6 +35,7 @@ test('STIHL publish preserves image links and finds JPGs by exact SKU, compact S
     { SKU: '4811 011 1542 US', Model: 'BGE 71', ImageURL: 'SKU' },
     { SKU: '4811 011 1543 US', Model: 'BGE 71', ImageURL: 'SKU' },
     { SKU: '4811 011 1544 US', Model: 'No Photo', ImageURL: 'Model' },
+    { SKU: 'URL-ONLY', ImageURL: 'https://example.com/workbook.jpg' },
   ]));
   write(root, 'brands/stihl/data/products.csv', encode(productHeaders, []));
   write(source, 'data/attachments.csv', encode(['SKU', 'BrandID'], [
@@ -55,17 +56,18 @@ test('STIHL publish preserves image links and finds JPGs by exact SKU, compact S
   write(root, 'brands/stihl/images/AS2US.jpg', 'published');
 
   const first = sync(options);
-  assert.equal(first.imageCount, 5);
+  assert.equal(first.imageCount, 6);
   const read = name => parse(fs.readFileSync(path.join(root, 'brands/stihl/data', name + '.csv'), 'utf8')).rows;
   assert.deepEqual(read('products').map(row => row.ImageURL), [
     'brands/stihl/images/1234 567 8901 US.jpg',
-    'https://example.com/photo.jpg',
-    'brands/stihl/images/Products/BGE61.jpg',
-    'brands/stihl/images/Products/BGE71.jpg',
-    'brands/stihl/images/Products/BGE71.jpg',
-    'brands/stihl/images/Products/48110111542.jpg',
-    'brands/stihl/images/Products/BGE71.jpg',
+    'brands/stihl/images/23456789012.jpg',
     '',
+    'brands/stihl/images/48110111540.jpg',
+    'brands/stihl/images/Products/48110111541.jpg',
+    'brands/stihl/images/Products/48110111542.jpg',
+    '',
+    '',
+    'https://example.com/workbook.jpg',
   ]);
   assert.deepEqual(read('attachments').map(row => [row.SKU, row.ImageURL]), [
     ['4180 200 0471 US', 'brands/stihl/images/Products/41802000471.JPG'],

@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const datasets=['attachments','accessories','parts'];
-function prepare(sourceFile,root,{parse,encode,isPrivate}){
+function prepare(sourceFile,root,{parse,encode,isPrivate,selectImage=require('./marketplace-image-selection.cjs').selectMarketplaceImages('toro',sourceFile,root)}){
  const sourceFolder=path.dirname(sourceFile),destination=path.join(root,'brands','toro','data');
  const images=new Map();
  const tables=datasets.map(name=>{
@@ -18,9 +18,10 @@ function prepare(sourceFile,root,{parse,encode,isPrivate}){
    if(!sku||sku==='REFERENCE_ONLY'||sku==='0000 000 0000')continue;
    const brand=String(row.BrandID||'').trim().toUpperCase();
    if(brand&&brand!=='TORO')throw Error(name+'.csv contains a non-Toro row');
+   row.ImageURL=selectImage(row);
    rows.push(row);
   }
-  for(const image of require('./toro-option-images.cjs').prepareImages(rows,sourceFile,root))images.set(image.target,image);
+  for(const image of require('./toro-option-images.cjs').prepareImages(rows,sourceFile,root,{imagesSelected:true}))images.set(image.target,image);
   if(rows.some(row=>row.ImageURL)&&!headers.includes('ImageURL'))headers.push('ImageURL');
   const after=encode(headers,rows),before=fs.existsSync(target)?fs.readFileSync(target):null;
   return {name,target,before,after,rows:rows.length};

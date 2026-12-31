@@ -25,7 +25,7 @@ function parse(text){
   return {headers,rows};
 }
 function encode(headers,rows){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';return '\uFEFF'+[headers.map(q).join(','),...rows.map(r=>headers.map(h=>q(r[h])).join(','))].join('\r\n')+'\r\n';}
-function merge(source,current,{preferWorkbookImage=false,workbookImageAuthoritative=false}={}){
+function merge(source,current,{selectImage}={}){
   for(const h of ['SKU','Category','Model','Series'])if(!source.headers.includes(h))throw Error('Public products export missing '+h);
   const headers=source.headers.filter(h=>!isPrivate(h));
   for(const h of [...LINKS,'MarketplaceFamily'])if(current.headers.includes(h)&&!headers.includes(h))headers.push(h);
@@ -37,12 +37,14 @@ function merge(source,current,{preferWorkbookImage=false,workbookImageAuthoritat
     if(!sku||sku.toUpperCase()==='REFERENCE_ONLY'||sku==='0000 000 0000')continue;
     const old=oldBySKU.get(sku.toUpperCase())||{};
     const out=Object.fromEntries(headers.map(h=>[h,r[h]??'']));
-    // Marketplace's curated image and external links survive data refreshes.
-    for(const h of LINKS){if(h==='ImageURL'&&workbookImageAuthoritative&&source.headers.includes('ImageURL'))continue;if(String(old[h]||'').trim()){if(h==='ImageURL'&&preferWorkbookImage&&String(r[h]||'').trim())continue;out[h]=old[h];}}
+    // Keep curated page links and resolve product images from the current workbook export.
+    for(const h of LINKS){if(h==='ImageURL'&&selectImage)continue;if(String(old[h]||'').trim())out[h]=old[h];}
+    if(selectImage)out.ImageURL=selectImage(r);
     if(!String(out.MarketplaceFamily||'').trim()&&old.MarketplaceFamily)out.MarketplaceFamily=old.MarketplaceFamily;
     rows.push(out);
   }
   if(!rows.length)throw Error('Products export has no usable rows; Marketplace left unchanged');
+  if(selectImage&&!headers.includes('ImageURL')&&rows.some(row=>row.ImageURL))headers.push('ImageURL');
   return {headers,rows};
 }
 function canonicalImagePaths(root){
@@ -91,17 +93,14 @@ function copyBillyGoatImages(rows,sourceFile,root,directory){
   }catch(error){for(const job of journal.reverse()){if(job.exists)fs.copyFileSync(job.saved,job.target);else fs.rmSync(job.target,{force:true});}throw error;}
   return jobs.length;
 }
-function syncBeforeBuildBuy({brand,sourceFile,root=path.resolve(__dirname,'..'),backupRoot},componentImageRows){
-  if(!BRANDS.includes(brand))throw Error('Unknown brand');
-  if(path.basename(sourceFile).toLowerCase()!=='products.csv')throw Error('Only public products.csv exports are supported');
-  if(/configuratorprivate/i.test(sourceFile))throw Error('Private export path rejected');
+function syncBeforeBuildBuy({brand,sourceFile,root=path.resolve(__dirname,'..'),backupRoot},componentImageRows,selectImage){
   const toroOptions=brand==='toro'
-    ? require('./toro-option-sync.cjs').prepare(sourceFile,root,{parse,encode,isPrivate})
+    ? require('./toro-option-sync.cjs').prepare(sourceFile,root,{parse,encode,isPrivate,selectImage})
     : null;
   const target=path.join(root,'brands',brand,'data','products.csv');
   if(!fs.existsSync(target))throw Error('Marketplace brand products file not found: '+target);
   const old=fs.readFileSync(target,'utf8');
-  const result=merge(parse(fs.readFileSync(sourceFile,'utf8')),parse(old),{preferWorkbookImage:['billygoat','honda','greenworks','mitm'].includes(brand),workbookImageAuthoritative:brand==='stihl'});
+  const result=merge(parse(fs.readFileSync(sourceFile,'utf8')),parse(old),{selectImage});
   if(toroOptions){
     for(const image of require('./toro-option-images.cjs').prepareProductImages(result.rows,sourceFile,root)){
       if(!toroOptions.some(job=>job.target===image.target))toroOptions.push(image);
@@ -111,8 +110,10 @@ function syncBeforeBuildBuy({brand,sourceFile,root=path.resolve(__dirname,'..'),
 
   const directory=backupRoot||path.join(process.env.USERPROFILE||os.homedir(),'Desktop','Marketplace-Brand-Backups','automatic-product-sync');
   fs.mkdirSync(directory,{recursive:true});
-  const imageCount=brand==='mitm'?require('./mitm-marketplace-images.cjs').syncMitmImages([...result.rows,...componentImageRows],sourceFile,root,directory):brand==='greenworks'?require('./greenworks-marketplace-images.cjs').syncGreenworksImages(result.rows,sourceFile,root,directory):brand==='honda'?require('./honda-marketplace-images.cjs').syncHondaImages(result.rows,sourceFile,root,directory):brand==='stihl'?require('./stihl-marketplace-images.cjs').syncStihlImages([...result.rows,...componentImageRows],sourceFile,root,directory):(brand==='billygoat'?copyBillyGoatImages(result.rows,sourceFile,root,directory):0);
-  if(brand==='stihl'&&!result.headers.includes('ImageURL')&&result.rows.some(row=>row.ImageURL))result.headers.push('ImageURL');
+  const imageRows=[...result.rows,...componentImageRows];
+  const imageCount=brand==='toro'?0:brand==='billygoat'
+    ?copyBillyGoatImages(imageRows,sourceFile,root,directory)
+    :require('./honda-marketplace-images.cjs').syncMarketplaceImages(imageRows,sourceFile,root,directory,brand);
   const data=encode(result.headers,result.rows);
   if(data===old){
     const optionChanges=toroOptions?require('./toro-option-sync.cjs').apply(toroOptions,directory):0;
@@ -126,11 +127,17 @@ function syncBeforeBuildBuy({brand,sourceFile,root=path.resolve(__dirname,'..'),
   return {changed:true,rows:result.rows.length,imageCount};
 }
 function sync(options){
+ if(!BRANDS.includes(options.brand))throw Error('Unknown brand');
+ if(path.basename(options.sourceFile).toLowerCase()!=='products.csv')throw Error('Only public products.csv exports are supported');
+ if(/configuratorprivate/i.test(options.sourceFile))throw Error('Private export path rejected');
  const root=options.root||path.resolve(__dirname,'..');
  const helper=require('./build-buy-data-sync.cjs');
- const jobs=helper.prepare(options.brand,options.sourceFile,root,{parse,encode,isPrivate,deferComponentImages:['mitm','stihl'].includes(options.brand)});
+ const selectImage=require('./marketplace-image-selection.cjs').selectMarketplaceImages(options.brand,options.sourceFile,root);
+ const jobs=helper.prepare(options.brand,options.sourceFile,root,{parse,encode,isPrivate,deferComponentImages:options.brand!=='toro',skipOptionTables:options.brand==='toro'});
  const componentImageJobs=jobs.filter(job=>job.rows);
- const result=syncBeforeBuildBuy(options,componentImageJobs.flatMap(job=>job.rows));
+ const componentRows=componentImageJobs.flatMap(job=>job.rows);
+ for(const row of componentRows)row.ImageURL=selectImage(row);
+ const result=syncBeforeBuildBuy(options,componentRows,selectImage);
  for(const job of componentImageJobs){
   if(!job.headers.includes('ImageURL')&&job.rows.some(row=>row.ImageURL))job.headers.push('ImageURL');
   job.after=encode(job.headers,job.rows);

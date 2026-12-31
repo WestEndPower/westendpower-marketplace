@@ -58,27 +58,14 @@
   return '<div class="market-offer-row market-savings-banner"><div class="market-offer-promo"><strong>'+escape(heading)+'</strong>'+(end?'<small>'+escape(end)+'</small>':'')+'</div></div>';
  }
  const photoComingSoon='Coming Soon';
- function stihlPhotoPath(name){
-  return /^[a-z0-9_.-]+$/i.test(name)?'brands/stihl/images/Products/'+name+'.jpg':'';
- }
- function photoCandidates(f,tool,component){
-  const rowImage=tool.marketplaceRow?.ImageURL;
-  const brand=clean(f.brand).toUpperCase();
-  if(component||brand!=='STIHL'){
-   const explicit=clean(rowImage)||clean(f.image);
-   if(brand==='TORO'){
-    const relative=explicit.replace(/\\/g,'/').replace(/^\.\//,'');
-    if(/^images\//i.test(relative))return ['brands/toro/'+relative,explicit];
-   }
-   return explicit?[explicit]:[];
+ function photoCandidates(f,tool){
+  const explicit=clean(tool.marketplaceRow ? tool.marketplaceRow.ImageURL : f.image);
+  if(!explicit||/^(?:SKU|MODEL)$/i.test(explicit))return [];
+  if(clean(f.brand).toUpperCase()==='TORO'){
+   const relative=explicit.replace(/\\/g,'/').replace(/^\.\//,'');
+   if(/^images\//i.test(relative))return ['brands/toro/'+relative,explicit];
   }
-  const explicit=clean(rowImage??f.image);
-  const preference=explicit.toUpperCase();
-  const sku=stihlPhotoPath(clean(tool.sku).replace(/\s/g,'').replace(/US$/i,''));
-  const model=stihlPhotoPath(clean(tool.marketplaceRow?.Model||tool.model||f.model).replace(/\s/g,''));
-  const automatic=preference==='MODEL'?[model,sku]:[sku,model];
-  const options=preference==='SKU'||preference==='MODEL'?automatic:[explicit,...automatic];
-  return [...new Set(options.filter(Boolean))];
+  return [explicit];
  }
  // The responsive image handler retries its original first on the document.
  window.addEventListener?.('error',event=>{
@@ -144,7 +131,7 @@
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
-  const [image,...retryImages]=photoCandidates(f,tool,component);
+  const [image,...retryImages]=photoCandidates(f,tool);
   const imageAttributes=image?window.WEPResponsiveImages?.attributes(image)||'':'';
   const imageLoading=context.imagePriority==='high'?'loading="eager" fetchpriority="high" decoding="async"':'loading="lazy" decoding="async"';
   const imageMarkup=image?'<img data-wep-card-photo src="'+escape(image)+'" alt="'+escape(heading)+'" '+imageLoading+' '+imageAttributes+
