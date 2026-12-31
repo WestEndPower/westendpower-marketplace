@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const imageName=/^[A-Za-z0-9_. -]+\.(?:jpe?g|png|webp|gif|svg)$/i;
-function prepareImages(rows,sourceFile,root){
+function prepareImages(rows,sourceFile,root,{imagesSelected=false}={}){
  const sourceRoot=path.dirname(path.dirname(sourceFile)),folder=path.join(sourceRoot,'images','products');
  const names=fs.existsSync(folder)?fs.readdirSync(folder).filter(name=>imageName.test(name)):[],jobs=new Map();
  for(const row of rows){
@@ -9,6 +9,7 @@ function prepareImages(rows,sourceFile,root){
   if(/^(?:https?:)?\/\//i.test(image))continue;
   image=image.replace(/^\.\//,'').replace(/^brands\/toro\//i,'');
   if(!image){
+   if(imagesSelected)continue;
    const sku=String(row.SKU||'').trim().toUpperCase();
    const matches=names.filter(name=>path.parse(name).name.toUpperCase()===sku);
    if(matches.length>1)throw Error('Choose one image or specify ImageURL for Toro SKU '+sku);
@@ -35,10 +36,6 @@ function prepareProductImages(rows,sourceFile,root){
  const names=folder=>fs.existsSync(folder)?fs.readdirSync(folder,{withFileTypes:true}).filter(entry=>entry.isFile()&&imageName.test(entry.name)).map(entry=>entry.name):[];
  const sourceNames=names(sourceFolder),targetNames=names(targetFolder);
  const actualName=(files,name)=>files.find(file=>file===name)||files.find(file=>file.toLowerCase()===name.toLowerCase());
- const normalized=value=>String(value||'').trim().replace(/\s+/g,'').toUpperCase();
- const namesFor=value=>[...new Map([...sourceNames,...targetNames]
-  .filter(file=>normalized(path.parse(file).name)===normalized(value))
-  .map(file=>[file.toLowerCase(),file])).values()];
  const jobs=new Map(),unresolved=[];
  for(const row of rows){
   const link=String(row.ImageURL||'').trim().replace(/\\/g,'/');
@@ -48,15 +45,7 @@ function prepareProductImages(rows,sourceFile,root){
    if(!/^images\/products\//i.test(local))continue;
    filename=local.replace(/^images\/products\//i,'');
    if(!imageName.test(filename))continue;
-  }else{
-   const skuMatches=namesFor(row.SKU);
-   const matches=skuMatches.length?skuMatches:namesFor(row.Model);
-   if(matches.length!==1){
-    if(matches.length>1)unresolved.push(row.SKU+' (multiple image matches)');
-    continue;
-   }
-   [filename]=matches;
-  }
+  }else continue;
   const sourceName=actualName(sourceNames,filename);
   const existingName=actualName(targetNames,filename);
   const targetName=existingName||sourceName;
