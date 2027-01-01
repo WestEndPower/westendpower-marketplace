@@ -196,10 +196,9 @@
     const variant = {sku: row.SKU, description: row.Description, price: unitPrice(row) || 0, marketplaceRow: {
       ...row, ImageURL: rules.photo(row) || rules.categoryImage(row)
     }, specs: Object.fromEntries([...rules.specValues(row).values()].map(entry => [entry.label, entry.value]))};
-    const fitNotes = fit.checks.filter(issue => issue.startsWith('The workbook has no '));
-    if (fit.clearance !== null) fitNotes.unshift(fit.clearance >= 0 ? 'Covers both rear tire tracks' :
-      Math.abs(fit.clearance) + ' in. narrower than your rear tire tracks');
-    const notes = fitNotes.map(note => '<small class="implement-fit-note">' + html(note) + '</small>').join('');
+    const notes = fit.clearance === null ? '' : '<small class="implement-fit-note">' +
+      (fit.clearance >= 0 ? 'Covers both rear tire tracks' :
+        Math.abs(fit.clearance) + ' in. narrower than your rear tire tracks') + '</small>';
     const sale = kit.activeSale(row), msrp = kit.amount(row.MSRP);
     const family = {brand: 'YANMAR', key: row.SKU, model: row.Model, componentType: 'attachment', variants: [variant]};
     return window.WestEndMarketplaceCard.render(family, {
