@@ -49,3 +49,5 @@ footer{padding-bottom:1.5rem}
 .build-card{margin:1rem 0;max-width:680px}
 .build-card input[type=number]{width:6rem}
 #lookup-status{margin-top:.65rem}
+#lookup-prompt{width:100%;font:inherit;padding:.5rem;border:1px solid #839483;border-radius:.36rem}
+.new-tab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
