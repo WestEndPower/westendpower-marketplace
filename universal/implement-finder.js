@@ -7,6 +7,7 @@
   const lookup = $('implement-lookup');
   const typeOptions = $('implement-type-options');
   const allTypes = 'all';
+  const selectedTypes = new Set();
   const search = $('market-search');
   const grid = $('market-grid');
   const app = $('market-app');
@@ -32,7 +33,7 @@
     NM: {email: 'sales@westendpower.com', text: '+18603558722', phone: '+18603558722'},
     DA: {email: 'dawepe@westendpower.com', text: '+14754443901', phone: '+12037923030'}
   };
-  let rows = [], selectedCategory = '', contactRow = null, activeRow = null;
+  let rows = [], contactRow = null, activeRow = null;
   let returnToFit = false;
 
   function node(tag, text, attrs = {}) {
@@ -52,12 +53,12 @@
   const price = value => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(value);
   const tractor = () => Object.fromEntries(fields.map(key => [key, rules.clean(form.elements[key].value)]));
   const check = row => rules.evaluate(row, tractor(), form.elements.fullWidth.checked);
-  function link({row, build = false, category = selectedCategory, includeSearch = true} = {}) {
+  function link({row, build = false, categories = selectedTypes, includeSearch = true} = {}) {
     const url = new URL('shop-by-product.html', location.href);
     url.searchParams.set('shop', 'implements');
     for (const [key, value] of Object.entries(tractor())) if (value) url.searchParams.set(key, value);
     if (form.elements.fullWidth.checked) url.searchParams.set('fullWidth', '1');
-    if (category) url.searchParams.set('category', category);
+    for (const category of categories) url.searchParams.append('category', category);
     if (includeSearch && search.value.trim()) url.searchParams.set('q', search.value.trim());
     if (row) url.searchParams.set('sku', row.SKU);
     if (build) url.searchParams.set('build', '1');
@@ -96,12 +97,12 @@
   }
   function browseNavigation(title) {
     resultsNav.replaceChildren(
-      node('a', 'Implement Categories', {href: link({category: '', includeSearch: false}).href}),
+      node('a', 'Implement Categories', {href: link({categories: [], includeSearch: false}).href}),
       node('strong', title), resultStatus
     );
   }
   function categoryTile(name, row) {
-    const href = link({category: name}).href;
+    const href = link({categories: [name]}).href;
     const card = node('article', '', {class: 'shop-tile shop-carousel', 'aria-label': name, 'data-count': '1'});
     const heading = node('h2', '', {class: 'shop-tile-heading'});
     heading.append(node('a', name, {class: 'shop-tile-name', href}));
@@ -223,7 +224,7 @@
     const types = [...new Set(rows.map(rules.category))].sort((a, b) => a.localeCompare(b));
     for (const type of [allTypes, ...types]) {
       const label = node('label');
-      const input = node('input', '', {type: 'radio', name: 'implement-type', value: type});
+      const input = node('input', '', {type: 'checkbox', name: 'implement-type', value: type});
       label.append(input, node('span', type === allTypes ? 'All Implement Types' : type));
       typeOptions.append(label);
     }
@@ -236,7 +237,7 @@
     const query = search.value.trim().toLowerCase();
     const candidates = rows.map(row => ({row, fit: check(row)})).filter(({row, fit}) =>
       !fit.excludes && (!query || [row.SKU, row.Description, row.Model, rules.category(row)].some(value => rules.clean(value).toLowerCase().includes(query))));
-    const showingCategories = !selectedCategory && !query;
+    const showingCategories = !selectedTypes.size && !query;
     categoryPanel.hidden = !showingCategories;
     layout.hidden = showingCategories;
     form.hidden = lookup.hidden = showingCategories;
@@ -251,10 +252,12 @@
       $('market-categories').replaceChildren(...[...groups].sort(([a], [b]) => a.localeCompare(b))
         .map(([name, row]) => categoryTile(name, row)));
     } else {
-      const type = selectedCategory || allTypes;
-      for (const input of typeOptions.querySelectorAll('input')) input.checked = input.value === type;
-      scoped = type === allTypes ? candidates : candidates.filter(({row}) => rules.category(row) === type);
-      browseNavigation(type === allTypes ? 'Implements' : type);
+      const showAllTypes = !selectedTypes.size || selectedTypes.has(allTypes);
+      for (const input of typeOptions.querySelectorAll('input')) {
+        input.checked = input.value === allTypes ? showAllTypes : selectedTypes.has(input.value);
+      }
+      scoped = showAllTypes ? candidates : candidates.filter(({row}) => selectedTypes.has(rules.category(row)));
+      browseNavigation(!showAllTypes && selectedTypes.size === 1 ? [...selectedTypes][0] : 'Implements');
       resultStatus.textContent = scoped.length ? scoped.length + (scoped.length === 1 ? ' implement' : ' implements') : 'No implements match the current filters.';
       grid.innerHTML = scoped.map(card).join('');
       grid.querySelectorAll('.implement-stock-button').forEach((control, index) => {
@@ -501,7 +504,8 @@
     const params = new URLSearchParams(location.search);
     for (const key of fields) if (params.has(key)) form.elements[key].value = params.get(key);
     form.elements.fullWidth.checked = params.get('fullWidth') === '1';
-    selectedCategory = params.get('category') || '';
+    const categories = params.getAll('category').filter(Boolean);
+    for (const type of categories.includes(allTypes) ? [allTypes] : categories) selectedTypes.add(type);
     search.value = params.get('q') || '';
     search.placeholder = 'Search implements, SKUs, or types…';
     app.querySelector('.market-shop-nav').hidden = true;
@@ -538,15 +542,22 @@
     const buildMode = params.get('build') === '1';
     $('market-clear').onclick = () => {
       search.value = '';
-      if (buildMode) location.assign(link({category: ''}));
+      if (buildMode) location.assign(link({categories: []}));
       else { render(); search.focus(); }
     };
     if (buildMode) search.addEventListener('keydown', event => {
-      if (event.key === 'Enter') location.assign(link({category: ''}));
+      if (event.key === 'Enter') location.assign(link({categories: []}));
     });
     else search.addEventListener('input', render);
     typeOptions.addEventListener('change', event => {
-      selectedCategory = event.target.value;
+      const {value, checked} = event.target;
+      if (value === allTypes) selectedTypes.clear();
+      else {
+        selectedTypes.delete(allTypes);
+        if (checked) selectedTypes.add(value);
+        else selectedTypes.delete(value);
+      }
+      if (!selectedTypes.size) selectedTypes.add(allTypes);
       activeRow = null;
       render();
     });
@@ -589,7 +600,7 @@
       if (!rows.length) throw Error('No implements are currently listed.');
       populateTypeFilters();
       activeRow = rows.find(row => row.SKU === params.get('sku')) || null;
-      if (activeRow && !selectedCategory) selectedCategory = rules.category(activeRow);
+      if (activeRow && !selectedTypes.size) selectedTypes.add(rules.category(activeRow));
       $('market-loading').hidden = true;
       app.hidden = false;
       if (params.get('build') === '1' && activeRow && showBuild(activeRow)) return;
