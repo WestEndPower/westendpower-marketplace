@@ -17,30 +17,30 @@
 <template id="implement-controls">
   <form id="tractor-specs" aria-labelledby="tractor-specs-heading" hidden>
     <div class="tractor-specs-header">
-      <h2 id="tractor-specs-heading">Find implements for your tractor</h2>
-      <button type="reset">Clear tractor specs</button>
+      <h2 id="tractor-specs-heading">Find Implements For Your Tractor</h2>
+      <button type="reset">Clear Tractor Specs</button>
     </div>
     <div class="spec-inputs">
-      <label>Tractor brand <input name="brand" maxlength="48" placeholder="e.g. Yanmar"></label>
-      <label>Tractor model <input name="model" maxlength="60" placeholder="e.g. SA223"></label>
+      <label>Tractor Brand <input name="brand" maxlength="48" placeholder="e.g. Yanmar"></label>
+      <label>Tractor Model <input name="model" maxlength="60" placeholder="e.g. SA223"></label>
       <label>Engine HP <input type="number" min="0.01" step="any" name="engineHp"></label>
-      <label>PTO HP <input type="number" min="0.01" step="any" name="ptoHp"></label>
-      <label><span id="implement-hitch-label">3-point hitch</span><select name="hitch" aria-labelledby="implement-hitch-label"><option value="">Choose if known</option><option>Category 0</option><option>Limited Category 1</option><option>Category 1</option><option>Category 2</option><option>Category 3</option><option>Category 4</option></select></label>
-      <label>3 pt lift capacity (lb) <input type="number" min="0.01" step="any" name="lift" aria-describedby="implement-lift-hint"><small id="implement-lift-hint">24 in. behind the hitch</small></label>
-      <label>Rear tire width (in.) <input type="number" min="0.01" step="any" name="width" aria-describedby="implement-width-hint"><small id="implement-width-hint">Outside to outside</small></label>
+      <label><span id="implement-pto-label">PTO HP</span><input type="number" min="0.01" step="any" name="ptoHp" aria-labelledby="implement-pto-label" aria-describedby="implement-pto-hint"><small id="implement-pto-hint">For PTO-Driven Implements</small></label>
+      <label><span id="implement-hitch-label">3-Point Hitch</span><select name="hitch" aria-labelledby="implement-hitch-label"><option value="">Choose If Known</option><option>Category 0</option><option>Limited Category 1</option><option>Category 1</option><option>Category 2</option><option>Category 3</option><option>Category 4</option></select></label>
+      <label>3-Point Lift Capacity (lb) <input type="number" min="0.01" step="any" name="lift" aria-describedby="implement-lift-hint"><small id="implement-lift-hint">24 in. Behind The Hitch</small></label>
+      <label>Rear Tire Width (in.) <input type="number" min="0.01" step="any" name="width" aria-describedby="implement-width-hint"><small id="implement-width-hint">Outside To Outside</small></label>
     </div>
   </form>
   <div id="implement-type-options" class="market-checks" role="radiogroup" aria-labelledby="implement-types-heading"></div>
   <div id="implement-lookup" hidden>
     <div class="implement-filter-actions">
-      <strong>Look up tractor specs</strong>
+      <strong>Look Up Tractor Specs</strong>
       <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT<span class="new-tab-label"> (opens in a new tab)</span></a>
       <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Gemini<span class="new-tab-label"> (opens in a new tab)</span></a>
-      <button type="button" id="copy-lookup-prompt">Copy lookup prompt</button>
-      <label class="check"><input type="checkbox" form="tractor-specs" name="fullWidth" disabled> Covers both rear tire tracks</label>
+      <button type="button" id="copy-lookup-prompt">Copy Lookup Prompt</button>
+      <label class="check"><input type="checkbox" form="tractor-specs" name="fullWidth" disabled> Covers Both Rear Tire Tracks</label>
     </div>
     <p id="lookup-status" role="status" hidden></p>
-    <label id="lookup-prompt-fallback" hidden>Lookup prompt <textarea id="lookup-prompt" readonly rows="4"></textarea></label>
+    <label id="lookup-prompt-fallback" hidden>Lookup Prompt <textarea id="lookup-prompt" readonly rows="4"></textarea></label>
   </div>
   <section id="implement-build" hidden aria-labelledby="build-title">
     <div id="build-content"></div><p id="cart-message" role="status"></p>

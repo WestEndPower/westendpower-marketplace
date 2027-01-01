@@ -225,7 +225,7 @@
     for (const type of [allTypes, ...types]) {
       const label = node('label');
       const input = node('input', '', {type: 'radio', name: 'implement-type', value: type});
-      label.append(input, node('span', type === allTypes ? 'All implement types' : type));
+      label.append(input, node('span', type === allTypes ? 'All Implement Types' : type));
       typeOptions.append(label);
     }
   }
@@ -507,7 +507,7 @@
     search.placeholder = 'Search implements, SKUs, or types…';
     app.querySelector('.market-shop-nav').hidden = true;
     const mobileToggle = layout.querySelector('[data-mobile-filters-open]');
-    mobileToggle.textContent = 'Implement types';
+    mobileToggle.textContent = 'Implement Types';
     mobileToggle.setAttribute('aria-controls', 'implement-type-filters');
     const mobileFilters = open => {
       document.body.classList.toggle('market-mobile-filters-open', open);

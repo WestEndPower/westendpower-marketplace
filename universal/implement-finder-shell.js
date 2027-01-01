@@ -13,7 +13,7 @@ const filterHead = sidebar.querySelector('.market-mobile-filter-head');
 sidebar.id = 'implement-type-filters';
 const filterHeading = filterHead.querySelector('h2');
 filterHeading.id = 'implement-types-heading';
-filterHeading.textContent = 'Implement types';
+filterHeading.textContent = 'Implement Types';
 sidebar.setAttribute('aria-labelledby', filterHeading.id);
 sidebar.removeAttribute('aria-label');
 sidebar.replaceChildren(filterHead, controls.querySelector('#implement-type-options'));
@@ -23,9 +23,9 @@ app.append(controls);
 
 const style = document.createElement('link');
 style.rel = 'stylesheet';
-style.href = 'universal/implements.css?v=implement-type-filters1';
+style.href = 'universal/implements.css?v=implement-tag-polish1';
 document.head.append(style);
 
 await import('./build-buy-tools.js');
 await import('./implement-finder-rules.js');
-await import('./implement-finder.js?v=implement-type-filters1');
+await import('./implement-finder.js?v=implement-tag-polish1');
