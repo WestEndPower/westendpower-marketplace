@@ -1,10 +1,14 @@
-(() => {
+export default function startImplementFinder(loadProducts) {
   'use strict';
   const rules = window.WEPImplementFinder;
   const kit = window.WEPKitComponents;
   const $ = id => document.getElementById(id);
   const form = $('tractor-specs');
   const lookup = $('implement-lookup');
+  const modelStatus = $('tractor-model-status');
+  const autoSpecs = new Set();
+  const catalogFields = ['brand', 'engineHp', 'ptoHp', 'hitch', 'lift', 'width'];
+  let catalogProducts, lookupVersion = 0;
   const typeOptions = $('implement-type-options');
   const allTypes = 'all';
   const selectedTypes = new Set();
@@ -57,6 +61,7 @@
     const url = new URL('shop-by-product.html', location.href);
     url.searchParams.set('shop', 'implements');
     for (const [key, value] of Object.entries(tractor())) if (value) url.searchParams.set(key, value);
+    if (autoSpecs.size) url.searchParams.set('autoSpecs', [...autoSpecs].join(','));
     if (form.elements.fullWidth.checked) url.searchParams.set('fullWidth', '1');
     for (const category of categories) url.searchParams.append('category', category);
     if (includeSearch && search.value.trim()) url.searchParams.set('q', search.value.trim());
@@ -490,19 +495,66 @@
     }
     status.hidden = false;
   };
+  async function fillCatalogSpecs() {
+    const version = ++lookupVersion;
+    const {brand, model} = tractor();
+    modelStatus.hidden = true;
+    if (!model || model.replace(/[^a-z0-9]/gi, '').length < 2) return;
+    let products;
+    try {
+      catalogProducts ??= loadProducts().catch(error => { catalogProducts = null; throw error; });
+      products = await catalogProducts;
+    } catch {
+      if (version === lookupVersion) {
+        modelStatus.textContent = 'Marketplace specs are unavailable. Enter your tractor specs manually.';
+        modelStatus.hidden = false;
+      }
+      return;
+    }
+    if (version !== lookupVersion) return;
+    const match = rules.findCatalogTractor(products, brand, model);
+    if (!match) return;
+    if (match.ambiguous) {
+      modelStatus.textContent = 'Multiple brands match this model. Enter the tractor brand.';
+    } else {
+      const values = {brand: window.WESTEND_BRANDS?.[match.brandId]?.name || match.brand, ...match.specs};
+      for (const [field, value] of Object.entries(values)) {
+        if (form.elements[field].value || !value) continue;
+        form.elements[field].value = value;
+        autoSpecs.add(field);
+      }
+      const message = 'Marketplace specs found for ' + values.brand + ' ' + match.model + '.';
+      modelStatus.textContent = match.conflicts.length ? message + ' Some specs vary by SKU. Enter the exact SKU or fill in the remaining fields.' : message;
+      if (rows.length) render();
+    }
+    modelStatus.hidden = false;
+  }
   form.addEventListener('input', event => {
-    if (['brand', 'model'].includes(event.target.name)) clearLookupPrompt();
+    const {name} = event.target;
+    autoSpecs.delete(name);
+    if (name === 'brand' || name === 'model') {
+      clearLookupPrompt();
+      for (const field of autoSpecs) form.elements[field].value = '';
+      autoSpecs.clear();
+      void fillCatalogSpecs();
+    }
     if (rows.length) render();
   });
   form.elements.fullWidth.addEventListener('change', render);
   form.addEventListener('submit', event => event.preventDefault());
   form.addEventListener('reset', () => {
+    lookupVersion++;
+    autoSpecs.clear();
+    modelStatus.hidden = true;
     clearLookupPrompt();
     setTimeout(render, 0);
   });
   async function start() {
     const params = new URLSearchParams(location.search);
     for (const key of fields) if (params.has(key)) form.elements[key].value = params.get(key);
+    for (const key of (params.get('autoSpecs') || '').split(',')) {
+      if (catalogFields.includes(key) && form.elements[key].value) autoSpecs.add(key);
+    }
     form.elements.fullWidth.checked = params.get('fullWidth') === '1';
     const categories = params.getAll('category').filter(Boolean);
     for (const type of categories.includes(allTypes) ? [allTypes] : categories) selectedTypes.add(type);
@@ -605,11 +657,12 @@
       app.hidden = false;
       if (params.get('build') === '1' && activeRow && showBuild(activeRow)) return;
       render();
+      void fillCatalogSpecs();
       if (params.get('contact') === '1') showContact(activeRow);
       if (activeRow && location.hash) grid.querySelector('[data-key="' + CSS.escape(activeRow.SKU) + '"]')?.scrollIntoView();
     } catch (error) {
       $('market-loading').textContent = error.message;
     }
   }
-  start();
-})();
+  return start();
+}

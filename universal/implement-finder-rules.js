@@ -46,6 +46,51 @@
     if (!match) return null;
     return positive(match[1]) * (/^(?:ft|feet|')/i.test(match[2]) ? 12 : 1) || null;
   }
+  function catalogTractorSpecs(row) {
+    const specs = specValues(row);
+    const value = (...keys) => keys.map(key => specs.get(key)?.value).find(Boolean);
+    const hp = text => positive(clean(text).match(/^(\d+(?:\.\d+)?)\s*(?:hp\b|$)/i)?.[1]);
+    const hitchValue = hitch(value('3pointhitchcategory', '3pointhitch', '3pthitch', 'hitchtype'));
+    const lift = [...specs.values()].find(({label, value}) =>
+      /^(?:3point|3pt|rear3point|rear3pt)lift/.test(normalized(label)) &&
+      /(?:(?:\bat\s+|@\s*)24\s*(?:in(?:ches)?\b|")|\b24[\s-]*(?:in(?:ches)?\.?|")\s+behind\b)/i
+        .test(label + ' ' + value));
+    const liftPounds = clean(lift?.value).match(/^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(?:lbs?\b|pounds?\b)/i)?.[1];
+    return {
+      engineHp: hp(value('grossenginehp', 'grossenginepower', 'enginehp', 'enginepower')),
+      ptoHp: hp(value('rearptohp', 'rearptopower', 'ptohp', 'ptopower')),
+      hitch: hitchValue ? (hitchValue.limited ? 'Limited ' : '') + 'Category ' + hitchValue.category : null,
+      lift: positive(liftPounds?.replace(/,/g, '')),
+      width: widthInches(value('outsidereartirewidth', 'reartirewidthoutsidetooutside',
+        'reartirewidthoutside', 'rearoutsidewidth', 'outsidereartirewidthin', 'outsidereartirewidthinches',
+        'reartirewidthoutsidetooutsidein'))
+    };
+  }
+  function findCatalogTractor(rows, brand, model) {
+    const wanted = normalized(model), make = normalized(brand);
+    if (!wanted) return null;
+    const matches = rows.filter(row =>
+      /^(T|TRUE|YES|Y|1)$/i.test(clean(row.Active)) &&
+      /^(?:(?:sub[- ]?compact|compact|utility|agricultural) )?tractors?$/i.test(clean(row.Category)) &&
+      (clean(row.BrandID) || clean(row.BrandName)) &&
+      (!make || [row.BrandID, row.BrandName].some(value => normalized(value) === make)) &&
+      [row.Model, row.SKU].some(value => normalized(value) === wanted));
+    const exactSkus = matches.filter(row => normalized(row.SKU) === wanted);
+    const candidates = exactSkus.length ? exactSkus : matches;
+    if (!candidates.length) return null;
+    const brands = new Set(candidates.map(row => normalized(row.BrandID || row.BrandName)));
+    if (brands.size > 1) return {ambiguous: true};
+    const ratings = candidates.map(catalogTractorSpecs);
+    const specs = {}, conflicts = [];
+    for (const key of Object.keys(ratings[0])) {
+      const values = new Set(ratings.map(rating => rating[key]).filter(value => value !== null));
+      if (values.size === 1) specs[key] = [...values][0];
+      if (values.size > 1) conflicts.push(key);
+    }
+    const row = candidates[0];
+    return {brand: clean(row.BrandName || row.BrandID), brandId: clean(row.BrandID).toUpperCase(),
+      model: clean(row.Model || row.SKU), specs, conflicts};
+  }
   function isImplement(row) {
     return /^yanmar$/i.test(clean(row.BrandID)) && /^tarter attachment$/i.test(clean(row.FreightGroup)) &&
       /^(T|TRUE|YES|Y|1|X)$/i.test(clean(row.Active)) && Boolean(clean(row.SKU));
@@ -112,5 +157,5 @@
       assemblyAmount: Math.max(0, Number(row.AssemblyAmount) || 0),
       setupSelected: assemblyOption === 'F' || (assemblyOption === 'T' && setupSelected)};
   }
-  return {clean, labels, specValues, isImplement, category, categoryImage, evaluate, photo, cartRow};
+  return {clean, labels, specValues, isImplement, category, categoryImage, evaluate, findCatalogTractor, photo, cartRow};
 });

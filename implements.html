@@ -22,13 +22,14 @@
     </div>
     <div class="spec-inputs">
       <label>Tractor Brand <input name="brand" maxlength="48" placeholder="e.g. Yanmar"></label>
-      <label>Tractor Model <input name="model" maxlength="60" placeholder="e.g. SA223"></label>
+      <label>Tractor Model <input name="model" maxlength="60" placeholder="e.g. YT235" aria-describedby="tractor-model-status"></label>
       <label>Engine HP <input type="number" min="0.01" step="any" name="engineHp"></label>
       <label><span id="implement-pto-label">PTO HP</span><input type="number" min="0.01" step="any" name="ptoHp" aria-labelledby="implement-pto-label" aria-describedby="implement-pto-hint"><small id="implement-pto-hint">For PTO-Driven Implements</small></label>
       <label><span id="implement-hitch-label">3-Point Hitch</span><select name="hitch" aria-labelledby="implement-hitch-label"><option value="">Choose If Known</option><option>Category 0</option><option>Limited Category 1</option><option>Category 1</option><option>Category 2</option><option>Category 3</option><option>Category 4</option></select></label>
       <label>3-Point Lift Capacity (lb) <input type="number" min="0.01" step="any" name="lift" aria-describedby="implement-lift-hint"><small id="implement-lift-hint">24 in. Behind The Hitch</small></label>
       <label>Rear Tire Width (in.) <input type="number" min="0.01" step="any" name="width" aria-describedby="implement-width-hint"><small id="implement-width-hint">Outside To Outside</small></label>
     </div>
+    <p id="tractor-model-status" role="status" hidden></p>
   </form>
   <div id="implement-type-options" class="market-checks" role="group" aria-labelledby="implement-types-heading"></div>
   <div id="implement-lookup" hidden>
