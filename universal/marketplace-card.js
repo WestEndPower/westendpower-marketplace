@@ -86,7 +86,7 @@
  },true);
  const msrp=row=>Math.max(0,Number(clean(row?.MSRP).replace(/[$,]/g,''))||0);
  function render(f,context){
-  const dealer=context.dealerOffer;
+  const dealer=context.dealerOffer, implement=context.implement;
   if(dealer){
    // Scope the regular card's pricing and option handlers to the advertised dealer SKU.
    const family=f,refresh=context.refreshSelectedCard;
@@ -105,7 +105,7 @@
   const battery=!component&&!includedBattery&&/battery/i.test(f.power)&&!equipment?.isUtilityVehicle?.(f);
   const packages=window.WestEndPackagePricing;
   const compact=clean(f.brand).toUpperCase()==='YANMAR'&&/^compact tractors?$/i.test(clean(f.category));
-  if(component)packages?.actions(f,context);
+  if(component&&!implement)packages?.actions(f,context);
   if(battery)equipment?.render(f,context); // Clear any previous fallback context before battery initialization.
   const batteryMarkup=battery?packages?.render(f,context):null;
   const packageMarkup=component?null:dealer&&compact?context.compactPriceBoxes(f,selectedPriceVariant(f),true):
@@ -113,7 +113,8 @@
   const v=selectedPriceVariant(f),tool=(skuOptionCard?v:null)||(compact&&!dealer?context.compactBaseVariant?.(f,v,true):null)||(!component&&(equipment?.tool(f)||packages?.tool(f,context)))||v,heading=clean(tool.description)||clean(f.model)||clean(tool.sku),displaySku=compact?v.sku:tool.sku;
   let product='product.html?'+new URLSearchParams({brand:f.brand,sku:tool.sku||''});
   try{const url=new URL(clean(tool.marketplaceRow?.ProductURL||tool.productUrl||(!skuOptionCard&&f.productUrl)));if(['http:','https:'].includes(url.protocol))product=url.href;}catch{}
-  const build=new URL(equipment?.buildUrl(f,context)||packages?.buildUrl(f,context)||paymentSelectionUrl(f));build.pathname=build.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');
+  if(implement)product=implement.tagUrl;
+  const build=new URL(implement?.buildUrl||equipment?.buildUrl(f,context)||packages?.buildUrl(f,context)||paymentSelectionUrl(f));build.pathname=build.pathname.replace(/payment-options(?:\.html)?\/?$/,'product-options.html');
   const viewSku=build.searchParams.get('sku')||v.sku||displaySku;
   const assemblyRow=(f.variants||[]).find(variant=>variant.sku===viewSku)?.marketplaceRow||v.marketplaceRow;
   const assemblyFee=Number(clean(assemblyRow?.AssemblyAmount).replace(/[$,]/g,''));
@@ -127,7 +128,7 @@
   if((dealer||battery&&tool.chainsawBarTrial&&viewSku===displaySku)&&cardOptions&&cardOptions!=='[]')tagParams.set('cardOptions',cardOptions);
   if(dealer)tagParams.set('dealerSpecial','1');
   if(equipmentTag||dealer)for(const key of ['unit','inventoryId','stockChoice'])if(build.searchParams.has(key))tagParams.set(key,build.searchParams.get(key));
-  const showroomAction=dealer||battery||equipmentTag
+  const showroomAction=implement?'<a href="'+escape(implement.tagUrl)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>':dealer||battery||equipmentTag
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
@@ -155,6 +156,7 @@
   const skuDisplay=skuOptionCard&&context.relevantVariants(f).length>1
    ? '<button type="button" class="market-sku-picker" data-sku-picker="'+escape(f.key)+'" aria-haspopup="dialog" aria-label="SKU '+escape(displaySku)+', choose another SKU">SKU: '+escape(displaySku)+' <span aria-hidden="true">▾</span></button>'
    : '<span>SKU: '+escape(displaySku)+(dealer||tool.chainsawBarTrial?'':sawHeaderBars(f))+'</span>';
+  const implementAction=implement?'<button class="pp-add-cart" type="button" data-implement-action="'+(v.price>0?'build':'contact')+'" aria-label="'+(v.price>0?'Build &amp; Buy ':'Contact Us about ')+escape(heading)+'">'+(v.price>0?'🛒 Add':'Contact Us')+'</button>':'';
   return '<article class="market-card wep-blended-card wep-restored-card" data-key="'+escape(f.key)+'" data-brand="'+escape(clean(f.brand).toUpperCase())+'">'+
    '<header class="market-card-head"><h3><strong class="market-card-title" title="'+escape(heading)+'">'+escape(heading)+'</strong><div class="wep-card-sku">'+skuDisplay+stockHeaderMarkup(f,compact?v:tool,dealer)+'</div></h3></header>'+
    promoNote+'<div class="market-card-body"><div class="market-card-overview"><section class="market-card-left">'+
@@ -165,9 +167,9 @@
     '<div class="market-price-lines">'+(packageMarkup??choices.map(choice=>pricePanel(choice.label,choice.v,choice.isPackage,f,choice.variants,true)).join(''))+assemblyNote+dealerPicker+'</div>'+
     '<div class="market-card-action-row">'+showroomAction+'<label class="market-compare-detail" title="Compare this product"><input type="checkbox" data-compare="'+escape(f.key)+'" '+(state.compare.has(f.key)?'checked':'')+'> <span>Compare</span></label>'+
     (battery||includedBattery?'<a href="'+escape(runtime.href)+'" title="View run and charge times" data-wep-runtime-brand="'+escape(f.brand)+'" data-wep-runtime-sku="'+escape(tool.sku)+'">Run Times</a>':'')+
-    (dealer?packages?.actions(f,context,build.href)||'':component?'<button type="button" data-component-add="'+escape(f.key)+'" aria-label="Add selected component to cart">🛒 Add</button>':equipment?.actions(f,context)||window.WestEndPackagePricing?.actions(f,context)||'')+
+    (implement?implementAction:dealer?packages?.actions(f,context,build.href)||'':component?'<button type="button" data-component-add="'+escape(f.key)+'" aria-label="Add selected component to cart">🛒 Add</button>':equipment?.actions(f,context)||window.WestEndPackagePricing?.actions(f,context)||'')+
     '</div><div class="market-card-after-actions"><span class="pp-cart-status" role="status" aria-live="polite"></span>'+
-    (component&&!dealer?'':cardFinanceMarkup(f,build.href,Boolean(dealer)))+'</div></section></div></article>';
+    (implement?implement.notes||'':component&&!dealer?'':cardFinanceMarkup(f,build.href,Boolean(dealer)))+'</div></section></div></article>';
  }
  window.WestEndMarketplaceCard={render,expiration,skuOptionGroups,openSkuPicker};
 })();
