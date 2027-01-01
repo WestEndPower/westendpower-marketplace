@@ -16,32 +16,36 @@
 <noscript><p><a href="shop-by-product.html?shop=implements">Shop Implements</a></p></noscript>
 <template id="implement-controls">
   <form id="tractor-specs" hidden>
-    <h2>Find implements for your tractor</h2>
     <div class="spec-inputs">
       <label>Tractor brand <input name="brand" maxlength="48" placeholder="e.g. Yanmar"></label>
       <label>Tractor model <input name="model" maxlength="60" placeholder="e.g. SA223"></label>
       <label>Engine HP <input type="number" min="0.01" step="any" name="engineHp"></label>
       <label>PTO HP <input type="number" min="0.01" step="any" name="ptoHp"></label>
       <label><span id="implement-hitch-label">3-point hitch</span><select name="hitch" aria-labelledby="implement-hitch-label"><option value="">Choose if known</option><option>Category 0</option><option>Limited Category 1</option><option>Category 1</option><option>Category 2</option><option>Category 3</option><option>Category 4</option></select></label>
-      <label>Rear lift (lb) <input type="number" min="0.01" step="any" name="lift" aria-describedby="implement-lift-hint"><small id="implement-lift-hint">24 in. behind the hitch</small></label>
+      <label>3 pt lift capacity (lb) <input type="number" min="0.01" step="any" name="lift" aria-describedby="implement-lift-hint"><small id="implement-lift-hint">24 in. behind the hitch</small></label>
       <label>Rear tire width (in.) <input type="number" min="0.01" step="any" name="width" aria-describedby="implement-width-hint"><small id="implement-width-hint">Outside to outside</small></label>
     </div>
+    <div class="implement-filter-actions"><button type="reset">Clear tractor specs</button></div>
+  </form>
+  <div id="implement-lookup" hidden>
     <div class="implement-filter-actions">
-      <label class="check"><input type="checkbox" name="fullWidth" disabled> Covers both rear tire tracks</label>
-      <button type="reset">Clear tractor specs</button>
-    </div>
-    <div class="implement-filter-actions" role="group" aria-label="Look up tractor specs">
       <strong>Look up tractor specs</strong>
       <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT<span class="new-tab-label"> (opens in a new tab)</span></a>
       <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer">Gemini<span class="new-tab-label"> (opens in a new tab)</span></a>
       <button type="button" id="copy-lookup-prompt">Copy lookup prompt</button>
+      <label class="check"><input type="checkbox" form="tractor-specs" name="fullWidth" disabled> Covers both rear tire tracks</label>
     </div>
     <p id="lookup-status" role="status" hidden></p>
     <label id="lookup-prompt-fallback" hidden>Lookup prompt <textarea id="lookup-prompt" readonly rows="4"></textarea></label>
-  </form>
+  </div>
   <section id="implement-build" hidden aria-labelledby="build-title">
     <div id="build-content"></div><p id="cart-message" role="status"></p>
   </section>
+  <dialog id="implement-inventory" aria-labelledby="implement-inventory-title">
+    <div class="market-dialog-head"><h2 id="implement-inventory-title">Inventory</h2><form method="dialog"><button aria-label="Close inventory">×</button></form></div>
+    <p id="implement-inventory-status" role="status"></p>
+    <a id="implement-print-tag" target="_blank" rel="noopener">Price Tag</a>
+  </dialog>
   <dialog id="fit-dialog" aria-labelledby="fit-title"><h2 id="fit-title">Confirm fit before ordering</h2><ul id="fit-checks"></ul>
     <div class="implement-filter-actions"><form method="dialog"><button>Back</button></form><button id="fit-contact" type="button">Contact Us</button><a id="continue-to-build" class="implement-primary" href="shop-by-product.html?shop=implements">Continue to Build &amp; Buy</a></div>
   </dialog>

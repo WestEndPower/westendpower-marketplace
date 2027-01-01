@@ -1,17 +1,20 @@
 #market-app.implements-market [hidden]{display:none!important}
-#market-app.implements-market .market-layout{grid-template-columns:minmax(0,1fr)}
+#market-app.implements-market.implement-build-mode .market-layout{grid-template-columns:minmax(0,1fr)}
 #market-app.implements-market .market-results-actions:empty{display:none}
 #market-app.implements-market .implement-result-nav{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin:.3rem 0}
 #market-app.implements-market .implement-result-nav a{color:inherit}
 #market-app.implements-market #market-category-panel h1{margin:0;padding:.55rem .75rem;color:#fff;font-size:1.1rem}
 #market-app.implements-market .shop-tile-name,#market-app.implements-market .shop-sublabel{text-decoration:none}
-#market-app.implements-market #tractor-specs{padding:.8rem;background:#fff;border:1px solid #c8d0c8;border-radius:10px;margin:.4rem 0 .7rem;color:#19281e}
-#market-app.implements-market #tractor-specs h2{margin:0 0 .65rem;font-size:1rem}
-#market-app.implements-market .spec-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));gap:.65rem}
+#market-app.implements-market #tractor-specs{padding:.65rem;color:#19281e}
+#market-app.implements-market .spec-inputs{display:grid;gap:.55rem}
+#market-app.implements-market #implement-lookup{padding:.45rem .65rem;margin-bottom:10px;border:1px solid #cbd1d6;border-radius:10px;background:#f6f8f6;color:#19281e}
+#market-app.implements-market #implement-lookup .implement-filter-actions{margin:0}
+#market-app.implements-market #implement-lookup .check{margin-left:.45rem}
+#market-app.implements-market #wep-itemized-quote{scroll-margin-top:72px}
 #market-app.implements-market .spec-inputs label{min-width:0;display:flex;flex-direction:column;gap:.26rem;font-size:.82rem;font-weight:700}
 #market-app.implements-market .spec-inputs small{font-weight:400;color:#425247}
 #market-app.implements-market .spec-inputs :is(input,select),#market-app.implements-market #lookup-prompt{width:100%;box-sizing:border-box;min-width:0}
-#market-app.implements-market :is(#tractor-specs,#implement-build,dialog) :is(input:not([type=checkbox]),select,textarea,button,.implement-primary){font:inherit;box-sizing:border-box;min-height:34px;padding:.38rem .55rem;border:1px solid #9baaa0;border-radius:5px;background:#fff;color:#1a2a20}
+#market-app.implements-market :is(#tractor-specs,#implement-lookup,#implement-build,dialog) :is(input:not([type=checkbox]),select,textarea,button,.implement-primary){font:inherit;box-sizing:border-box;min-height:34px;padding:.38rem .55rem;border:1px solid #9baaa0;border-radius:5px;background:#fff;color:#1a2a20}
 #market-app.implements-market .implement-filter-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin-top:.6rem;font-size:.85rem}
 #market-app.implements-market .implement-filter-actions .check{display:flex;align-items:center;gap:.35rem}
 #market-app.implements-market #lookup-status{margin:.4rem 0 0}
@@ -23,5 +26,5 @@
 #market-app.implements-market #implement-build input[name=quantity]{width:5rem}
 #market-app.implements-market #implement-build dl>div{display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px solid #e5e9e5}
 #market-app.implements-market #implement-build dd{margin:0}
-#market-app.implements-market :is(#fit-dialog,#contact-dialog){width:min(520px,calc(100vw - 2rem));border:1px solid #c8d0c8;border-radius:10px;padding:1rem;color:#19281e}
+#market-app.implements-market :is(#fit-dialog,#contact-dialog,#implement-inventory){width:min(520px,calc(100vw - 2rem));border:1px solid #c8d0c8;border-radius:10px;padding:1rem;color:#19281e}
 #market-app.implements-market .implement-primary{display:inline-block;background:#17631b!important;color:#fff!important;text-decoration:none}
