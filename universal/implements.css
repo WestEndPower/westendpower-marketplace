@@ -1,53 +1,27 @@
-:root{font-family:system-ui,sans-serif;color:#17251c;background:#f2f4f1;--green:#17631b;--line:#c8d0c8;--red:#9e2217}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-body{margin:0}
-main,.site-header>div{max-width:1360px;margin:auto;padding:0 1.25rem}
-.site-header{background:var(--green);color:white}
-.site-header>div,nav,.actions,footer{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
-.site-header>div{justify-content:space-between;min-height:64px}
-.site-header a{color:inherit;font-weight:650}
-a{color:#145a20}
-h1{font-size:2rem;margin:1.2rem 0 .75rem}
-h2{font-size:1.2rem;margin:0 0 .8rem}
-h3,p{margin:.1rem 0 .55rem}
-#tractor-specs,.product,.build-card{background:white;border:1px solid var(--line);border-radius:.65rem;padding:1rem}
-.spec-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.7rem}
-label{display:grid;gap:.25rem;font-size:.92rem;font-weight:650}
-input,select,button,.primary{font:inherit;padding:.5rem .6rem;border:1px solid #839483;border-radius:.36rem;background:white;color:#17251c;min-height:38px}
-button,.primary{cursor:pointer;font-weight:650;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
-button:disabled{opacity:.55;cursor:not-allowed}
-.primary,#apply-specs{background:var(--green);color:white;border-color:var(--green)}
-button:hover:not(:disabled),.primary:hover{filter:brightness(.93)}
-:focus-visible{outline:3px solid #125cbe;outline-offset:3px}
-.actions,footer{margin-top:.9rem}
-.actions a{padding:.4rem}
-.check{display:flex;align-items:center}
-.check input{min-height:0}
-.category-grid,.implement-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.85rem;margin:1rem 0}
-.category-grid button{display:grid;grid-template-rows:100px auto;text-align:center;overflow:hidden;border:1px solid #a4b2a4;background:#d0d6d9;padding:.45rem}
-.category-grid button[aria-pressed=true]{outline:3px solid var(--green);outline-offset:1px}
-.category-grid button strong{background:var(--red);color:#fff;padding:.45rem;border-radius:.3rem}
-.category-grid img{width:100%;height:100px;object-fit:contain;background:#fff}
-.category-grid .no-photo{height:100px}
-.product{display:flex;flex-direction:column;gap:.5rem;min-width:0}
-.product figure{margin:0;position:relative}
-.product img,.no-photo{width:100%;height:140px;object-fit:contain;background:#f3f5f2;border-radius:.3rem}
-.no-photo{display:grid;place-items:center;color:#4b584d;font-size:.87rem}
-figcaption{font-size:.75rem;color:#4b584d}
-.product h3{font-size:1rem}
-.product .actions{margin-top:auto}
-dl{margin:.25rem 0}
-dl div{display:flex;justify-content:space-between;gap:.6rem;border-bottom:1px solid #e5e9e5;padding:.18rem 0;font-size:.87rem}
-dd{margin:0;text-align:right}
-.fit-note{font-size:.83rem;color:#7b3000}
-.price{font-size:1.16rem;font-weight:750}.price s{color:#535953;font-size:.85rem;margin-right:.45em}
-dialog{max-width:min(520px,calc(100vw - 2rem));color:inherit;border:1px solid var(--line);border-radius:.6rem;padding:1.2rem}
-dialog::backdrop{background:#1325199e}
-dialog li{margin:.4rem 0}
-footer{padding-bottom:1.5rem}
-.build-card{margin:1rem 0;max-width:680px}
-.build-card input[type=number]{width:6rem}
-#lookup-status{margin-top:.65rem}
-#lookup-prompt{width:100%;font:inherit;padding:.5rem;border:1px solid #839483;border-radius:.36rem}
-.new-tab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#market-app.implements-market [hidden]{display:none!important}
+#market-app.implements-market .market-layout{grid-template-columns:minmax(0,1fr)}
+#market-app.implements-market .market-results-actions:empty{display:none}
+#market-app.implements-market .implement-result-nav{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin:.3rem 0}
+#market-app.implements-market .implement-result-nav a{color:inherit}
+#market-app.implements-market #market-category-panel h1{margin:0;padding:.55rem .75rem;color:#fff;font-size:1.1rem}
+#market-app.implements-market .shop-tile-name,#market-app.implements-market .shop-sublabel{text-decoration:none}
+#market-app.implements-market #tractor-specs{padding:.8rem;background:#fff;border:1px solid #c8d0c8;border-radius:10px;margin:.4rem 0 .7rem;color:#19281e}
+#market-app.implements-market #tractor-specs h2{margin:0 0 .65rem;font-size:1rem}
+#market-app.implements-market .spec-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,146px),1fr));gap:.65rem}
+#market-app.implements-market .spec-inputs label{min-width:0;display:flex;flex-direction:column;gap:.26rem;font-size:.82rem;font-weight:700}
+#market-app.implements-market .spec-inputs small{font-weight:400;color:#425247}
+#market-app.implements-market .spec-inputs :is(input,select),#market-app.implements-market #lookup-prompt{width:100%;box-sizing:border-box;min-width:0}
+#market-app.implements-market :is(#tractor-specs,#implement-build,dialog) :is(input:not([type=checkbox]),select,textarea,button,.implement-primary){font:inherit;box-sizing:border-box;min-height:34px;padding:.38rem .55rem;border:1px solid #9baaa0;border-radius:5px;background:#fff;color:#1a2a20}
+#market-app.implements-market .implement-filter-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin-top:.6rem;font-size:.85rem}
+#market-app.implements-market .implement-filter-actions .check{display:flex;align-items:center;gap:.35rem}
+#market-app.implements-market #lookup-status{margin:.4rem 0 0}
+#market-app.implements-market .new-tab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#market-app.implements-market .implement-fit-note{display:block;margin:.2rem 0;color:#704213;font-size:.78rem}
+#market-app.implements-market #implement-build .build-card{background:#fff;padding:1rem;border-radius:10px;border:1px solid #c8d0c8;max-width:680px}
+#market-app.implements-market #implement-build figure{margin:0}
+#market-app.implements-market #implement-build img{max-width:100%;width:280px;height:160px;object-fit:contain}
+#market-app.implements-market #implement-build input[name=quantity]{width:5rem}
+#market-app.implements-market #implement-build dl>div{display:flex;justify-content:space-between;gap:.5rem;border-bottom:1px solid #e5e9e5}
+#market-app.implements-market #implement-build dd{margin:0}
+#market-app.implements-market :is(#fit-dialog,#contact-dialog){width:min(520px,calc(100vw - 2rem));border:1px solid #c8d0c8;border-radius:10px;padding:1rem;color:#19281e}
+#market-app.implements-market .implement-primary{display:inline-block;background:#17631b!important;color:#fff!important;text-decoration:none}

@@ -4,6 +4,16 @@
   const kit = window.WEPKitComponents;
   const $ = id => document.getElementById(id);
   const form = $('tractor-specs');
+  const search = $('market-search');
+  const grid = $('market-grid');
+  const app = $('market-app');
+  const categoryPanel = $('market-category-panel');
+  const layout = app.querySelector('.market-layout');
+  const results = app.querySelector('.market-results');
+  const resultsNav = node('div', '', {class: 'implement-result-nav'});
+  const resultStatus = node('span', '', {role: 'status'});
+  const compare = new Set();
+  let scoped = [];
   const fields = Object.keys(rules.labels);
   const contacts = {
     NM: {email: 'sales@westendpower.com', text: '+18603558722', phone: '+18603558722'},
@@ -23,29 +33,33 @@
     element.addEventListener('click', callback);
     return element;
   };
+  const html = value => String(value ?? '').replace(/[&<>"']/g, char =>
+    ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[char]);
   const unitPrice = row => kit.activeSale(row) ?? kit.amount(row.MSRP);
   const price = value => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(value);
   const tractor = () => Object.fromEntries(fields.map(key => [key, rules.clean(form.elements[key].value)]));
   const check = row => rules.evaluate(row, tractor(), form.elements.fullWidth.checked);
-  function link({row, build = false, category = selectedCategory} = {}) {
-    const url = new URL('implements.html', location.href);
+  function link({row, build = false, category = selectedCategory, includeSearch = true} = {}) {
+    const url = new URL('shop-by-product.html', location.href);
+    url.searchParams.set('shop', 'implements');
     for (const [key, value] of Object.entries(tractor())) if (value) url.searchParams.set(key, value);
     if (form.elements.fullWidth.checked) url.searchParams.set('fullWidth', '1');
     if (category) url.searchParams.set('category', category);
+    if (includeSearch && search.value.trim()) url.searchParams.set('q', search.value.trim());
     if (row) url.searchParams.set('sku', row.SKU);
     if (build) url.searchParams.set('build', '1');
     return url;
   }
-  function figure(row, representative = false) {
+  function figure(row) {
     const exact = rules.photo(row);
     const photo = exact || rules.categoryImage(row);
     const figure = node('figure');
     const placeholder = () => figure.replaceChildren(node('div', 'Image Coming Soon', {class: 'no-photo'}));
     if (photo) {
-      const image = node('img', '', {src: photo, alt: representative ? rules.category(row) : row.Description, loading: 'lazy'});
+      const image = node('img', '', {src: photo, alt: row.Description || row.SKU, loading: 'lazy'});
       image.addEventListener('error', placeholder, {once: true});
       figure.append(image);
-      if (!exact && !representative) figure.append(node('figcaption', 'Category photo'));
+      if (!exact) figure.append(node('figcaption', 'Category photo'));
     } else placeholder();
     return figure;
   }
@@ -67,44 +81,125 @@
     } else line.append(button('Contact Us', () => showContact(row)));
     return line;
   }
+  function browseNavigation(title) {
+    resultsNav.replaceChildren(
+      node('a', 'All Implements', {href: link({category: '', includeSearch: false}).href}),
+      node('strong', title), resultStatus
+    );
+  }
+  function categoryTile(name, row) {
+    const href = link({category: name}).href;
+    const card = node('article', '', {class: 'shop-tile shop-carousel', 'aria-label': name, 'data-count': '1'});
+    const heading = node('h2', '', {class: 'shop-tile-heading'});
+    heading.append(node('a', name, {class: 'shop-tile-name', href}));
+    const windowEl = node('div', '', {class: 'shop-carousel-window'});
+    const slide = node('div', '', {class: 'shop-slide'});
+    const tile = node('div', '', {class: 'shop-subtile'});
+    const photoLink = node('a', '', {class: 'shop-subimage', href, 'aria-label': 'View ' + name});
+    const source = rules.photo(row) || rules.categoryImage(row);
+    if (source) {
+      const photo = node('img', '', {src: source, alt: '', loading: 'lazy'});
+      photo.addEventListener('error', () => photoLink.replaceChildren(node('span', 'View equipment')), {once: true});
+      photoLink.append(photo);
+    } else photoLink.append(node('span', 'View equipment'));
+    tile.append(photoLink, node('a', 'View All', {class: 'shop-sublabel', href, 'aria-label': 'View all ' + name}));
+    slide.append(tile, node('div', '', {class: 'shop-product-powers'}));
+    windowEl.append(slide);
+    const rotation = node('div', '', {class: 'shop-carousel-controls'});
+    rotation.append(node('button', '‹', {type: 'button', disabled: '', 'aria-label': 'Previous photo'}),
+      node('span', '1 / 1', {class: 'shop-slide-position'}), node('button', '›', {type: 'button', disabled: '', 'aria-label': 'Next photo'}));
+    card.append(heading, windowEl, rotation);
+    return card;
+  }
+  function card({row, fit}, index) {
+    const variant = {sku: row.SKU, description: row.Description, price: unitPrice(row) || 0, marketplaceRow: {
+      ...row, ImageURL: rules.photo(row) || rules.categoryImage(row)
+    }, specs: Object.fromEntries([...rules.specValues(row).values()].map(entry => [entry.label, entry.value]))};
+    const fitNotes = fit.checks.filter(issue => issue.startsWith('The workbook has no '));
+    if (fit.clearance !== null) fitNotes.unshift(fit.clearance >= 0 ? 'Covers both rear tire tracks' :
+      Math.abs(fit.clearance) + ' in. narrower than your rear tire tracks');
+    const notes = fitNotes.map(note => '<small class="implement-fit-note">' + html(note) + '</small>').join('');
+    const tag = new URL('price-tag.html', location.href);
+    tag.search = new URLSearchParams({brand: 'YANMAR', sku: row.SKU, implement: '1', return: link({row}).search});
+    const sale = kit.activeSale(row), msrp = kit.amount(row.MSRP);
+    const family = {brand: 'YANMAR', key: row.SKU, model: row.Model, componentType: 'attachment', variants: [variant]};
+    const status = rules.clean(row.Availability);
+    const stock = /^(?:Available to Order|Normally In Stock)$/i.test(status);
+    return window.WestEndMarketplaceCard.render(family, {
+      implement: {tagUrl: tag.href, buildUrl: link({row, build: true}).href, notes},
+      selectedPriceVariant: () => variant,
+      priceChoices: () => [{v: variant, variants: [variant]}],
+      pricePanel: () => '<div class="pp-box pp-compact-base" data-pp-box="tool"><button type="button" class="pp-price-select" data-implement-action="' +
+        (variant.price > 0 ? 'build' : 'contact') + '"><span>' + (variant.price > 0 ? 'YANMAR Base Price:' : 'Contact Us') + '</span><span class="pp-prices">' +
+        (sale !== null ? '<del>' + price(msrp) + '</del>' : '') +
+        (variant.price > 0 ? '<strong>' + price(variant.price) + '</strong>' : '') + '</span></button></div>',
+      selectedStock: () => null,
+      stockHeaderMarkup: () => stock ? '<span class="market-stock-status">' + html(status) + '</span>' : '',
+      sawHeaderBars: () => '',
+      promoInfo: () => null,
+      money: price,
+      state: {shopMode: 'implements', compare},
+      imagePriority: index === 0 ? 'high' : 'auto'
+    });
+  }
   function render() {
     const entered = tractor();
     form.elements.fullWidth.disabled = !(Number(entered.width) > 0);
     if (form.elements.fullWidth.disabled) form.elements.fullWidth.checked = false;
-    const candidates = rows.map(row => ({row, fit: check(row)})).filter(({fit}) => !fit.excludes);
-    const groups = new Map();
-    for (const {row} of candidates) {
-      const name = rules.category(row);
-      if (!groups.has(name) || (!rules.photo(groups.get(name)) && rules.photo(row))) groups.set(name, row);
+    const query = search.value.trim().toLowerCase();
+    const candidates = rows.map(row => ({row, fit: check(row)})).filter(({row, fit}) =>
+      !fit.excludes && (!query || [row.SKU, row.Description, row.Model, rules.category(row)].some(value => rules.clean(value).toLowerCase().includes(query))));
+    const showingCategories = !selectedCategory && !query;
+    categoryPanel.hidden = !showingCategories;
+    layout.hidden = showingCategories;
+    form.hidden = showingCategories;
+    app.classList.toggle('shop-category-home', showingCategories);
+    if (showingCategories) {
+      const groups = new Map();
+      for (const {row} of candidates) {
+        const name = rules.category(row);
+        if (!groups.has(name) || (!rules.photo(groups.get(name)) && rules.photo(row))) groups.set(name, row);
+      }
+      $('market-categories').replaceChildren(...[...groups].sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, row]) => categoryTile(name, row)));
+    } else {
+      scoped = candidates.filter(({row}) => !selectedCategory || rules.category(row) === selectedCategory);
+      browseNavigation(selectedCategory || 'Implements');
+      resultStatus.textContent = scoped.length ? scoped.length + (scoped.length === 1 ? ' implement' : ' implements') : 'No implements match the current filters.';
+      grid.innerHTML = scoped.map(card).join('');
+      updateCompare();
     }
-    const choices = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([name, row]) => {
-      const choice = button('', () => { selectedCategory = selectedCategory === name ? '' : name; render(); });
-      choice.setAttribute('aria-pressed', String(selectedCategory === name));
-      choice.append(figure(row, true), node('strong', name));
-      return choice;
-    });
-    if (selectedCategory) choices.unshift(button('View all implements', () => { selectedCategory = ''; render(); }));
-    $('categories').replaceChildren(...choices);
-    const results = candidates.filter(({row}) => !selectedCategory || rules.category(row) === selectedCategory);
-    $('status').textContent = results.length ? results.length + (results.length === 1 ? ' implement' : ' implements') :
-      'No implements match the current filters.';
-    $('products').replaceChildren(...results.map(({row, fit}) => {
-      const article = node('article', '', {class: 'product', id: 'implement-' + row.SKU});
-      const actions = node('div', '', {class: 'actions'});
-      const tag = new URL('price-tag.html', location.href);
-      tag.search = new URLSearchParams({brand:'YANMAR', sku:row.SKU, implement:'1', return:link({row}).search});
-      actions.append(node('a', 'Price Tag', {href: tag.href}), unitPrice(row) > 0
-        ? button('Build & Buy', () => enterBuild(row))
-        : button('Contact Us', () => showContact(row)));
-      article.append(figure(row), node('h3', row.Description || row.SKU), node('p', 'SKU ' + row.SKU), specs(row), priceLine(row));
-      if (fit.clearance !== null) article.append(node('p', fit.clearance >= 0 ? 'Covers both rear tire tracks' :
-        Math.abs(fit.clearance) + ' in. narrower than your rear tire tracks', {class: 'fit-note'}));
-      const missing = fit.checks.filter(issue => issue.startsWith('The workbook has no '));
-      if (missing.length) article.append(node('p', missing.join(' '), {class: 'fit-note'}));
-      article.append(actions);
-      return article;
-    }));
-    history.replaceState(history.state, '', link({row: activeRow}));
+    history.replaceState(history.state, '', link({row: activeRow}) + location.hash);
+  }
+  function updateCompare() {
+    const count = scoped.filter(({row}) => compare.has(row.SKU)).length;
+    const control = $('market-compare-float');
+    control.style.removeProperty('display');
+    control.hidden = scoped.length < 2;
+    control.disabled = count < 2;
+    control.textContent = 'Compare Selected (' + count + ')';
+    const all = $('implement-compare-all');
+    all.hidden = scoped.length < 2;
+    all.textContent = 'Compare All in View (' + scoped.length + ')';
+  }
+  function showComparison(all = false) {
+    const selected = scoped.filter(({row}) => all || compare.has(row.SKU)).map(({row}) => row);
+    const column = selected.map(row => new Map([...rules.specValues(row).values()].map(({label, value}) => [label, value])));
+    const labels = ['SKU', 'Price', ...new Set(column.flatMap(values => [...values.keys()]))];
+    const content = node('div', '', {class: 'market-compare-scroll'});
+    const table = node('table'), header = table.createTHead().insertRow(), body = table.createTBody();
+    header.append(node('th', 'Specification', {scope: 'col'}), ...selected.map(row => node('th', row.Description || row.SKU, {scope: 'col'})));
+    for (const label of labels) {
+      const line = body.insertRow();
+      line.append(node('th', label, {scope: 'row'}));
+      selected.forEach((row, index) => {
+        const value = label === 'SKU' ? row.SKU : label === 'Price' ? (unitPrice(row) > 0 ? price(unitPrice(row)) : 'Contact Us') : column[index].get(label);
+        line.append(node('td', value || '—'));
+      });
+    }
+    content.append(table);
+    $('market-compare-content').replaceChildren(content);
+    $('market-compare-dialog').showModal();
   }
   function enterBuild(row) {
     activeRow = row;
@@ -119,10 +214,16 @@
   function showBuild(row) {
     const fit = check(row);
     if (fit.excludes) return false;
-    $('browse').hidden = true;
+    categoryPanel.hidden = true;
+    layout.hidden = false;
+    results.hidden = false;
+    grid.hidden = true;
+    results.querySelector('.market-results-actions').hidden = true;
     form.hidden = true;
-    $('build').hidden = false;
-    $('return-to-results').href = link({row}).href + '#implement-' + encodeURIComponent(row.SKU);
+    $('implement-build').hidden = false;
+    browseNavigation(row.Description || row.SKU);
+    resultsNav.querySelector('a').textContent = 'Back to Implements';
+    resultsNav.querySelector('a').href = link({row}).href + '#implement-' + encodeURIComponent(row.SKU);
     const card = node('article', '', {class: 'build-card'});
     card.append(node('h2', row.Description || row.SKU, {id: 'build-title'}), node('p', 'SKU ' + row.SKU),
       figure(row), specs(row), priceLine(row));
@@ -138,8 +239,8 @@
       setupLabel.append(setup, document.createTextNode('Dealer setup · ' + price(amount) + ' each'));
       options.append(setupLabel);
     } else if (assembly === 'F' && amount > 0) card.append(node('p', 'Required dealer setup · ' + price(amount) + ' each'));
-    const actions = node('div', '', {class: 'actions'});
-    const add = node('button', 'Add to Cart', {type: 'submit', class: 'primary'});
+    const actions = node('div', '', {class: 'implement-filter-actions'});
+    const add = node('button', 'Add to Cart', {type: 'submit', class: 'implement-primary'});
     if (!(unitPrice(row) > 0)) add.disabled = true;
     const cart = node('a', 'View Cart', {href: 'cart.html'});
     if (add.disabled) actions.append(button('Contact Us', () => showContact(row)));
@@ -158,6 +259,7 @@
         if (existing) Object.assign(existing, item, {quantity: count});
         else items.push(item);
         localStorage.setItem('wepCart', JSON.stringify(items));
+        document.getElementById('market-cart-count').textContent = items.reduce((total, entry) => total + (Number(entry.quantity) || 0), 0);
         $('cart-message').textContent = item.quantity + ' × ' + item.sku + ' added. View Cart to review your order.';
       } catch (error) {
         $('cart-message').textContent = error.message;
@@ -189,7 +291,6 @@
     $('contact-dialog').showModal();
   }
   $('contact-store').addEventListener('change', updateContact);
-  $('contact').onclick = () => showContact(activeRow);
   $('fit-contact').onclick = () => showContact(activeRow);
   $('contact-back').onclick = () => $('contact-dialog').close();
   $('contact-dialog').addEventListener('close', () => { if (returnToFit) $('fit-dialog').showModal(); });
@@ -235,18 +336,75 @@
     for (const key of fields) if (params.has(key)) form.elements[key].value = params.get(key);
     form.elements.fullWidth.checked = params.get('fullWidth') === '1';
     selectedCategory = params.get('category') || '';
+    search.value = params.get('q') || '';
+    search.placeholder = 'Search implements, SKUs, or types…';
+    app.querySelector('.market-shop-nav').hidden = true;
+    app.querySelector('.market-sidebar').hidden = true;
+    layout.querySelectorAll('[data-mobile-filters-open],[data-mobile-filters-close]').forEach(element => element.hidden = true);
+    results.prepend(resultsNav);
+    $('market-context-panel').hidden = true;
+    $('shop-carousel-pause').hidden = true;
+    const intro = categoryPanel.querySelector('.shop-browse-intro');
+    intro.replaceChildren(node('h1', 'Implements'));
+    const compareSelected = $('market-compare-float');
+    compareSelected.onclick = () => showComparison();
+    const compareAll = button('Compare All in View', () => showComparison(true));
+    compareAll.id = 'implement-compare-all';
+    compareAll.className = 'market-compare-float';
+    compareSelected.after(compareAll);
+    $('market-compare-close').onclick = () => $('market-compare-dialog').close();
+    const buildMode = params.get('build') === '1';
+    $('market-clear').onclick = () => {
+      search.value = '';
+      if (buildMode) location.assign(link({category: ''}));
+      else { render(); search.focus(); }
+    };
+    if (buildMode) search.addEventListener('keydown', event => {
+      if (event.key === 'Enter') location.assign(link({category: ''}));
+    });
+    else search.addEventListener('input', render);
+    grid.addEventListener('click', event => {
+      const action = event.target.closest('[data-implement-action]');
+      const row = action && rows.find(item => item.SKU === action.closest('[data-key]')?.dataset.key);
+      if (!row) return;
+      if (action.dataset.implementAction === 'build') enterBuild(row);
+      else showContact(row);
+    });
+    grid.addEventListener('change', event => {
+      if (!event.target.matches('[data-compare]')) return;
+      const sku = event.target.dataset.compare;
+      if (event.target.checked) compare.add(sku);
+      else compare.delete(sku);
+      updateCompare();
+    });
+    document.getElementById('market-contact-launch').addEventListener('click', event => {
+      event.stopImmediatePropagation();
+      showContact(activeRow);
+    }, true);
+    app.querySelector('#we-shared-nav a[href*="contactus"]')?.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      showContact(activeRow);
+    });
+    try {
+      const items = JSON.parse(localStorage.getItem('wepCart') || '[]');
+      if (Array.isArray(items)) $('market-cart-count').textContent = items.reduce((total, entry) => total + (Number(entry.quantity) || 0), 0) || '';
+    } catch { /* The cart can still recover its storage on the cart page. */ }
     try {
       const response = await fetch('brands/yanmar/data/attachments.csv');
       if (!response.ok) throw Error('The implements catalog is unavailable.');
       rows = WEPBuildBuy.parseCSV(await response.text()).filter(rules.isImplement);
       if (!rows.length) throw Error('No implements are currently listed.');
       activeRow = rows.find(row => row.SKU === params.get('sku')) || null;
+      if (activeRow && !selectedCategory) selectedCategory = rules.category(activeRow);
+      $('market-loading').hidden = true;
+      app.hidden = false;
       if (params.get('build') === '1' && activeRow && showBuild(activeRow)) return;
       render();
       if (params.get('contact') === '1') showContact(activeRow);
-      if (activeRow && location.hash) document.getElementById('implement-' + activeRow.SKU)?.scrollIntoView();
+      if (activeRow && location.hash) grid.querySelector('[data-key="' + CSS.escape(activeRow.SKU) + '"]')?.scrollIntoView();
     } catch (error) {
-      $('status').textContent = error.message;
+      $('market-loading').textContent = error.message;
     }
   }
   start();
