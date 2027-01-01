@@ -10,16 +10,22 @@ const main = app.querySelector('.market-main');
 const controls = document.importNode(template.content, true);
 const sidebar = app.querySelector('.market-sidebar');
 const filterHead = sidebar.querySelector('.market-mobile-filter-head');
-filterHead.querySelector('h2').textContent = 'Find implements for your tractor';
-sidebar.replaceChildren(filterHead, controls.querySelector('#tractor-specs'));
-main.prepend(controls.querySelector('#implement-lookup'), controls.querySelector('#implement-build'));
+sidebar.id = 'implement-type-filters';
+const filterHeading = filterHead.querySelector('h2');
+filterHeading.id = 'implement-types-heading';
+filterHeading.textContent = 'Implement types';
+sidebar.setAttribute('aria-labelledby', filterHeading.id);
+sidebar.removeAttribute('aria-label');
+sidebar.replaceChildren(filterHead, controls.querySelector('#implement-type-options'));
+app.querySelector('.market-layout').before(controls.querySelector('#tractor-specs'), controls.querySelector('#implement-lookup'));
+main.prepend(controls.querySelector('#implement-build'));
 app.append(controls);
 
 const style = document.createElement('link');
 style.rel = 'stylesheet';
-style.href = 'universal/implements.css?v=implement-stock1';
+style.href = 'universal/implements.css?v=implement-type-filters1';
 document.head.append(style);
 
 await import('./build-buy-tools.js');
 await import('./implement-finder-rules.js');
-await import('./implement-finder.js?v=implement-stock1');
+await import('./implement-finder.js?v=implement-type-filters1');

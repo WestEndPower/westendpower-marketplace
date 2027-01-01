@@ -5,6 +5,8 @@
   const $ = id => document.getElementById(id);
   const form = $('tractor-specs');
   const lookup = $('implement-lookup');
+  const typeOptions = $('implement-type-options');
+  const allTypes = 'all';
   const search = $('market-search');
   const grid = $('market-grid');
   const app = $('market-app');
@@ -94,7 +96,7 @@
   }
   function browseNavigation(title) {
     resultsNav.replaceChildren(
-      node('a', 'All Implements', {href: link({category: '', includeSearch: false}).href}),
+      node('a', 'Implement Categories', {href: link({category: '', includeSearch: false}).href}),
       node('strong', title), resultStatus
     );
   }
@@ -218,6 +220,16 @@
       imagePriority: index === 0 ? 'high' : 'auto'
     });
   }
+  function populateTypeFilters() {
+    const types = [...new Set(rows.map(rules.category))].sort((a, b) => a.localeCompare(b));
+    for (const type of [allTypes, ...types]) {
+      const label = node('label');
+      const input = node('input', '', {type: 'radio', name: 'implement-type', value: type});
+      label.append(input, node('span', type === allTypes ? 'All implement types' : type));
+      typeOptions.append(label);
+    }
+  }
+
   function render() {
     const entered = tractor();
     form.elements.fullWidth.disabled = !(Number(entered.width) > 0);
@@ -240,8 +252,10 @@
       $('market-categories').replaceChildren(...[...groups].sort(([a], [b]) => a.localeCompare(b))
         .map(([name, row]) => categoryTile(name, row)));
     } else {
-      scoped = candidates.filter(({row}) => !selectedCategory || rules.category(row) === selectedCategory);
-      browseNavigation(selectedCategory || 'Implements');
+      const type = selectedCategory || allTypes;
+      for (const input of typeOptions.querySelectorAll('input')) input.checked = input.value === type;
+      scoped = type === allTypes ? candidates : candidates.filter(({row}) => rules.category(row) === type);
+      browseNavigation(type === allTypes ? 'Implements' : type);
       resultStatus.textContent = scoped.length ? scoped.length + (scoped.length === 1 ? ' implement' : ' implements') : 'No implements match the current filters.';
       grid.innerHTML = scoped.map(card).join('');
       grid.querySelectorAll('.implement-stock-button').forEach((control, index) => {
@@ -493,7 +507,8 @@
     search.placeholder = 'Search implements, SKUs, or types…';
     app.querySelector('.market-shop-nav').hidden = true;
     const mobileToggle = layout.querySelector('[data-mobile-filters-open]');
-    mobileToggle.setAttribute('aria-controls', 'tractor-specs');
+    mobileToggle.textContent = 'Implement types';
+    mobileToggle.setAttribute('aria-controls', 'implement-type-filters');
     const mobileFilters = open => {
       document.body.classList.toggle('market-mobile-filters-open', open);
       mobileToggle.setAttribute('aria-expanded', String(open));
@@ -531,6 +546,11 @@
       if (event.key === 'Enter') location.assign(link({category: ''}));
     });
     else search.addEventListener('input', render);
+    typeOptions.addEventListener('change', event => {
+      selectedCategory = event.target.value;
+      activeRow = null;
+      render();
+    });
     grid.addEventListener('click', event => {
       const action = event.target.closest('[data-implement-action]');
       const row = action && rows.find(item => item.SKU === action.closest('[data-key]')?.dataset.key);
@@ -568,6 +588,7 @@
       if (!response.ok) throw Error('The implements catalog is unavailable.');
       rows = WEPBuildBuy.parseCSV(await response.text()).filter(rules.isImplement);
       if (!rows.length) throw Error('No implements are currently listed.');
+      populateTypeFilters();
       activeRow = rows.find(row => row.SKU === params.get('sku')) || null;
       if (activeRow && !selectedCategory) selectedCategory = rules.category(activeRow);
       $('market-loading').hidden = true;

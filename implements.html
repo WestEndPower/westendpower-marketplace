@@ -15,7 +15,11 @@
 <body>
 <noscript><p><a href="shop-by-product.html?shop=implements">Shop Implements</a></p></noscript>
 <template id="implement-controls">
-  <form id="tractor-specs" hidden>
+  <form id="tractor-specs" aria-labelledby="tractor-specs-heading" hidden>
+    <div class="tractor-specs-header">
+      <h2 id="tractor-specs-heading">Find implements for your tractor</h2>
+      <button type="reset">Clear tractor specs</button>
+    </div>
     <div class="spec-inputs">
       <label>Tractor brand <input name="brand" maxlength="48" placeholder="e.g. Yanmar"></label>
       <label>Tractor model <input name="model" maxlength="60" placeholder="e.g. SA223"></label>
@@ -25,8 +29,8 @@
       <label>3 pt lift capacity (lb) <input type="number" min="0.01" step="any" name="lift" aria-describedby="implement-lift-hint"><small id="implement-lift-hint">24 in. behind the hitch</small></label>
       <label>Rear tire width (in.) <input type="number" min="0.01" step="any" name="width" aria-describedby="implement-width-hint"><small id="implement-width-hint">Outside to outside</small></label>
     </div>
-    <div class="implement-filter-actions"><button type="reset">Clear tractor specs</button></div>
   </form>
+  <div id="implement-type-options" class="market-checks" role="radiogroup" aria-labelledby="implement-types-heading"></div>
   <div id="implement-lookup" hidden>
     <div class="implement-filter-actions">
       <strong>Look up tractor specs</strong>
