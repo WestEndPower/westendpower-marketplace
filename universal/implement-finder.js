@@ -380,6 +380,8 @@ export default function startImplementFinder(loadProducts) {
     card.append(options);
     if (!add.disabled) card.append(buildPayments(row, quantity, setup));
     $('build-content').replaceChildren(card);
+    window.WEPViewedProduct = {brandId: 'YANMAR', sku: row.SKU, kind: 'builder'};
+    window.dispatchEvent(new Event('wep:product-opened'));
     if (location.hash) $(location.hash.slice(1))?.scrollIntoView();
     return true;
   }

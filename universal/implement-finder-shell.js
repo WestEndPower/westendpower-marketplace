@@ -28,5 +28,5 @@ document.head.append(style);
 
 await import('./build-buy-tools.js');
 await import('./implement-finder-rules.js?v=tractor-catalog-lookup1');
-const {default: startImplementFinder} = await import('./implement-finder.js?v=tractor-catalog-lookup1');
+const {default: startImplementFinder} = await import('./implement-finder.js?v=implement-views1');
 export {startImplementFinder};
