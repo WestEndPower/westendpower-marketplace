@@ -17,9 +17,9 @@ app.append(controls);
 
 const style = document.createElement('link');
 style.rel = 'stylesheet';
-style.href = 'universal/implements.css?v=compact-layout1';
+style.href = 'universal/implements.css?v=implement-stock1';
 document.head.append(style);
 
 await import('./build-buy-tools.js');
 await import('./implement-finder-rules.js');
-await import('./implement-finder.js?v=compact-layout1');
+await import('./implement-finder.js?v=implement-stock1');

@@ -159,6 +159,18 @@
     return tag.href;
   }
 
+  async function inventoryCount(row) {
+    const stock = await payments.inventory('YANMAR', row.SKU);
+    return stock.reduce((total, unit) => total + Number(unit.quantity), 0);
+  }
+
+  async function updateStockButton(row, control) {
+    try {
+      const count = await inventoryCount(row);
+      if (count > 0) control.textContent = 'In-Stock (' + count + ')';
+    } catch { /* Keep Check Availability when live inventory is unavailable. */ }
+  }
+
   async function showInventory(row) {
     const dialog = $('implement-inventory');
     const status = $('implement-inventory-status');
@@ -169,9 +181,8 @@
     dialog.showModal();
     const publishedStatus = rules.clean(row.Availability);
     try {
-      const stock = await payments.inventory('YANMAR', row.SKU);
+      const count = await inventoryCount(row);
       if (dialog.dataset.sku !== row.SKU) return;
-      const count = stock.reduce((total, unit) => total + Number(unit.quantity), 0);
       status.textContent = count > 0 ? 'In stock (' + count + ')' :
         /^Available to Order$/i.test(publishedStatus) ? 'Available to Order' : 'Contact us to confirm availability.';
     } catch {
@@ -189,8 +200,6 @@
     const notes = fitNotes.map(note => '<small class="implement-fit-note">' + html(note) + '</small>').join('');
     const sale = kit.activeSale(row), msrp = kit.amount(row.MSRP);
     const family = {brand: 'YANMAR', key: row.SKU, model: row.Model, componentType: 'attachment', variants: [variant]};
-    const status = rules.clean(row.Availability);
-    const stock = /^(?:Available to Order|Normally In Stock)$/i.test(status);
     return window.WestEndMarketplaceCard.render(family, {
       implement: {buildUrl: link({row, build: true}).href, notes,
         finance: variant.price > 0 ? '<div data-implement-finance>' + financeLinks(row) + '</div>' : ''},
@@ -201,7 +210,7 @@
         (sale !== null ? '<del>' + price(msrp) + '</del>' : '') +
         (variant.price > 0 ? '<strong>' + price(variant.price) + '</strong>' : '') + '</span></button></div>',
       selectedStock: () => null,
-      stockHeaderMarkup: () => stock ? '<span class="market-stock-status">' + html(status) + '</span>' : '',
+      stockHeaderMarkup: () => '<button type="button" class="implement-stock-button" data-implement-action="inventory" aria-haspopup="dialog">Check Availability</button>',
       sawHeaderBars: () => '',
       promoInfo: () => null,
       money: price,
@@ -235,6 +244,9 @@
       browseNavigation(selectedCategory || 'Implements');
       resultStatus.textContent = scoped.length ? scoped.length + (scoped.length === 1 ? ' implement' : ' implements') : 'No implements match the current filters.';
       grid.innerHTML = scoped.map(card).join('');
+      grid.querySelectorAll('.implement-stock-button').forEach((control, index) => {
+        void updateStockButton(scoped[index].row, control);
+      });
       updateCompare();
       for (const element of grid.querySelectorAll('.market-card:has([data-implement-finance])')) {
         if (financeObserver) financeObserver.observe(element);
@@ -315,7 +327,7 @@
     const setup = node('input', '', {type: 'checkbox'});
     if (assembly === 'T' && amount > 0) {
       const setupLabel = node('label', '', {class: 'check'});
-      setupLabel.append(setup, document.createTextNode('Dealer setup · ' + price(amount) + ' each'));
+      setupLabel.append(setup, document.createTextNode('Optional dealer installation: ' + price(amount) + ' per item'));
       options.append(setupLabel);
     } else if (assembly === 'F' && amount > 0) card.append(node('p', 'Required dealer setup · ' + price(amount) + ' each'));
     const actions = node('div', '', {class: 'implement-filter-actions'});

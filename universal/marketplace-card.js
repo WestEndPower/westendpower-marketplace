@@ -119,7 +119,7 @@
   const assemblyRow=(f.variants||[]).find(variant=>variant.sku===viewSku)?.marketplaceRow||v.marketplaceRow;
   const assemblyFee=Number(clean(assemblyRow?.AssemblyAmount).replace(/[$,]/g,''));
   const assemblyOption=clean(assemblyRow?.AssemblyOption).toUpperCase();
-  const assemblyNote=Number.isFinite(assemblyFee)&&assemblyFee>0&&(assemblyOption==='T'||assemblyOption==='F')
+  const assemblyNote=Number.isFinite(assemblyFee)&&assemblyFee>0&&(assemblyOption==='F'||assemblyOption==='T'&&!implement)
    ? '<small class="market-assembly-fee">'+escape((assemblyOption==='T'?'Optional dealer installation: ':'Required assembly: ')+context.money(assemblyFee)+' per item')+'</small>':'';
   const gas=!component&&/\b(?:gas|gasoline|petrol)\b/i.test(f.power);
   const equipmentTag=gas||includedBattery;

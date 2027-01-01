@@ -28,3 +28,15 @@
 #market-app.implements-market #implement-build dd{margin:0}
 #market-app.implements-market :is(#fit-dialog,#contact-dialog,#implement-inventory){width:min(520px,calc(100vw - 2rem));border:1px solid #c8d0c8;border-radius:10px;padding:1rem;color:#19281e}
 #market-app.implements-market .implement-primary{display:inline-block;background:#17631b!important;color:#fff!important;text-decoration:none}
+
+#market-app .implement-stock-button {
+  margin-left: auto;
+  padding: 5px 9px;
+  border: 1px solid #9ebda7;
+  border-radius: 5px;
+  background: #fff;
+  color: #155d2d;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
