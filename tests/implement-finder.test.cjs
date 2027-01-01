@@ -49,3 +49,35 @@ test('standalone purchase adds an attachment line with its own SKU and no tracto
     ['attachment', 'YRT104', 2, true, false]);
   assert.throws(() => rules.cartRow(item('YRT104'), 1, false, 0), /price/);
 });
+
+test('active catalog models fill only verified ratings and accept exact SKUs', () => {
+  const catalog = [
+    {Active: 'T', Category: 'Compact Tractors', BrandID: 'YANMAR', Model: 'YT235', SKU: 'YT235-R4',
+      SpecLabel1: 'Engine Hp', SpecValue1: '34.2 Hp', SpecLabel2: 'PTO Hp', SpecValue2: '27.0 Hp',
+      SpecLabel3: '3-Point Hitch', SpecValue3: 'Category 1',
+      SpecLabel4: '3-Pt. Lift Capacity', SpecValue4: '1,764 lb (548 kg)',
+      SpecLabel5: 'Overall Width', SpecValue5: '58.3 in (w/R-4 Tires)'},
+    {Active: 'F', Category: 'Compact Tractors', BrandID: 'YANMAR', Model: 'YT235', SKU: 'OLD',
+      SpecLabel1: 'Engine Hp', SpecValue1: '999 hp'}
+  ];
+  assert.deepEqual(rules.findCatalogTractor(catalog, '', 'yt-235').specs, {engineHp: 34.2, ptoHp: 27, hitch: 'Category 1'});
+  assert.deepEqual(rules.findCatalogTractor(catalog, 'yanmar', 'YT235-R4').specs, {engineHp: 34.2, ptoHp: 27, hitch: 'Category 1'});
+  assert.equal(rules.findCatalogTractor(catalog, '', 'YT23'), null);
+  assert.equal(rules.findCatalogTractor(catalog, '', 'OLD'), null);
+  assert.equal(rules.findCatalogTractor(catalog, 'Other', 'YT235'), null);
+});
+
+test('catalog lookup leaves conflicting model ratings blank and uses checked dimensions', () => {
+  const first = {Active: 'T', Category: 'Compact Tractors', BrandID: 'YANMAR', Model: 'SA223', SKU: 'SA223BI',
+    SpecLabel1: 'Gross Engine Power', SpecValue1: '21.5 hp (16.0 kW)',
+    SpecLabel2: '3-Point Lift Capacity at 24 in.', SpecValue2: '1,200 lb',
+    SpecLabel3: 'Rear Tire Width (Outside to Outside)', SpecValue3: '46.5 in',
+    SpecLabel4: '3-Point Hitch', SpecValue4: 'Limited Cat. 1'};
+  const second = {...first, SKU: 'SA223BT', SpecValue1: '21.9 hp', SpecValue3: '49 in'};
+  const result = rules.findCatalogTractor([first, second], 'yanmar', 'SA223');
+  assert.deepEqual(result.specs, {hitch: 'Limited Category 1', lift: 1200});
+  assert.deepEqual(result.conflicts, ['engineHp', 'width']);
+  assert.deepEqual(rules.findCatalogTractor([first, second], 'yanmar', 'SA223BI').specs,
+    {engineHp: 21.5, hitch: 'Limited Category 1', lift: 1200, width: 46.5});
+  assert.deepEqual(rules.findCatalogTractor([first, {...second, BrandID: 'OTHER'}], '', 'SA223'), {ambiguous: true});
+});

@@ -23,9 +23,10 @@ app.append(controls);
 
 const style = document.createElement('link');
 style.rel = 'stylesheet';
-style.href = 'universal/implements.css?v=implement-tag-polish1';
+style.href = 'universal/implements.css?v=tractor-catalog-lookup1';
 document.head.append(style);
 
 await import('./build-buy-tools.js');
-await import('./implement-finder-rules.js');
-await import('./implement-finder.js?v=implement-multi-select1');
+await import('./implement-finder-rules.js?v=tractor-catalog-lookup1');
+const {default: startImplementFinder} = await import('./implement-finder.js?v=tractor-catalog-lookup1');
+export {startImplementFinder};
