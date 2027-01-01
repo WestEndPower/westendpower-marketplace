@@ -8,12 +8,21 @@ test('Toro option sync discovers SKU photos, copies original bytes, publishes li
  sync.apply(jobs,path.join(f.root,'backups'));assert.deepEqual(fs.readFileSync(path.join(f.target,table.rows[0].ImageURL)),bytes);
  assert.equal(sync.apply(sync.prepare(f.file,f.target,csv),path.join(f.root,'backups')),0);
 });
-test('explicit image links keep their meaning; missing and ambiguous local images are caught before writes',t=>{
+test('explicit image links keep their meaning; invalid and ambiguous local paths are caught before writes',t=>{
  const f=fixture(t);fs.writeFileSync(path.join(f.source,'images/products/Custom.JPG'),'photo');
  const rows=[{SKU:'A',ImageURL:'https://example.com/photo.jpg'},{SKU:'B',ImageURL:'images/products/custom.jpg'}];const jobs=prepareImages(rows,f.file,f.target);assert.equal(jobs.length,1);assert.equal(rows[0].ImageURL,'https://example.com/photo.jpg');assert.equal(rows[1].ImageURL,'brands/toro/images/products/Custom.JPG');
- assert.throws(()=>prepareImages([{SKU:'C',ImageURL:'images/products/missing.jpg'}],f.file,f.target),/missing/);
  assert.throws(()=>prepareImages([{SKU:'C',ImageURL:'images/products/../private.jpg'}],f.file,f.target),/Unsupported/);
  fs.writeFileSync(path.join(f.source,'images/products/A.jpg'),'one');fs.writeFileSync(path.join(f.source,'images/products/A.png'),'two');assert.throws(()=>prepareImages([{SKU:'A'}],f.file,f.target),/Choose one image/);
+});
+test('a missing option photo keeps a published copy or uses Coming Soon without blocking the sync',t=>{
+ const f=fixture(t),folder=path.join(f.target,'brands/toro/images/products');
+ fs.mkdirSync(folder,{recursive:true});fs.writeFileSync(path.join(folder,'Retained.JPG'),'photo');
+ const warn=t.mock.method(console,'warn',()=>{});
+ const rows=[{SKU:'110-2080',ImageURL:'images/products/110-2080.jpg'},{SKU:'retained',ImageURL:'images/products/retained.jpg'}];
+ assert.deepEqual(prepareImages(rows,f.file,f.target,{imagesSelected:true}),[]);
+ assert.equal(rows[0].ImageURL,'');
+ assert.equal(rows[1].ImageURL,'brands/toro/images/products/Retained.JPG');
+ assert.match(warn.mock.calls[0].arguments[0],/Coming Soon: 110-2080/);
 });
 test('Toro product and option publishing keeps the SKU-first choice through the shared sync',t=>{
  const f=fixture(t),remote='https://example.com/workbook.jpg';
