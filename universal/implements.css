@@ -5,7 +5,7 @@
 #market-app.implements-market .implement-result-nav a{color:inherit}
 #market-app.implements-market #market-category-panel h1{margin:0;padding:.55rem .75rem;color:#fff;font-size:1.1rem}
 #market-app.implements-market .shop-tile-name,#market-app.implements-market .shop-sublabel{text-decoration:none}
-#market-app.implements-market #tractor-specs{padding:.65rem;margin:0 0 8px;border:1px solid #cbd1d6;border-radius:10px;background:#fff;color:#19281e}
+#market-app.implements-market #tractor-specs{padding:.65rem;margin:0 0 8px;border:1px solid #9ebda7;border-radius:10px;background:#17631b;color:#fff}
 #market-app.implements-market .tractor-specs-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;margin-bottom:.55rem}
 #market-app.implements-market .tractor-specs-header h2{margin:0;font-size:1rem}
 #market-app.implements-market .tractor-specs-header button{font-size:.85rem}
@@ -17,13 +17,14 @@
 #market-app.implements-market #implement-lookup .check{margin-left:.45rem}
 #market-app.implements-market #wep-itemized-quote{scroll-margin-top:72px}
 #market-app.implements-market .spec-inputs label{min-width:0;display:flex;flex-direction:column;gap:.26rem;font-size:.82rem;font-weight:700}
-#market-app.implements-market .spec-inputs small{font-weight:400;color:#425247}
+#market-app.implements-market .spec-inputs small{font-weight:400;color:inherit}
 #market-app.implements-market .spec-inputs :is(input,select),#market-app.implements-market #lookup-prompt{width:100%;box-sizing:border-box;min-width:0}
 #market-app.implements-market :is(#tractor-specs,#implement-lookup,#implement-build,dialog) :is(input:not([type=checkbox]),select,textarea,button,.implement-primary){font:inherit;box-sizing:border-box;min-height:34px;padding:.38rem .55rem;border:1px solid #9baaa0;border-radius:5px;background:#fff;color:#1a2a20}
 #market-app.implements-market .implement-filter-actions{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;margin-top:.6rem;font-size:.85rem}
 #market-app.implements-market .implement-filter-actions .check{display:flex;align-items:center;gap:.35rem}
 #market-app.implements-market #lookup-status{margin:.4rem 0 0}
 #market-app.implements-market .new-tab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#market-app.implements-market .wep-restored-card .market-price-lines{min-height:0;flex:none}
 #market-app.implements-market .implement-fit-note{display:block;margin:.2rem 0;color:#704213;font-size:.78rem}
 #market-app.implements-market #implement-build .build-card{background:#fff;padding:1rem;border-radius:10px;border:1px solid #c8d0c8;max-width:680px}
 #market-app.implements-market #implement-build figure{margin:0}
