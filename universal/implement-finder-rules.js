@@ -16,7 +16,7 @@
   };
   const labels = {
     brand: 'Tractor brand', model: 'Tractor model', engineHp: 'Engine HP', ptoHp: 'PTO HP',
-    hitch: '3-point hitch category', lift: 'Rear 3-point lift at 24 in. (lb)', width: 'Outside rear tire width (in.)'
+    hitch: '3-point hitch category', lift: '3 pt lift capacity (lb)', width: 'Outside rear tire width (in.)'
   };
   function specValues(row) {
     const specs = new Map();

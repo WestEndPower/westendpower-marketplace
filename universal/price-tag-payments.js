@@ -60,10 +60,10 @@
 
  async function load(product, params, signal, selection) {
   const sku = clean(product.SKU), brandId = clean(product.BrandID || params.get('brand')).toUpperCase();
-  const {stock, orderable} = selection;
+  const {stock, orderable, implement} = selection;
   const inventoryId = clean(stock?.selectionId);
   if (stock) return {inventoryId, unitRef: clean(stock.unitRef), store: clean(stock.store), dealerSpecial: stock.dealerSpecial !== false};
-  const item = {brandId, sku, inventoryId, quantity: 1, type: 'tool', setupSelected: clean(product.AssemblyOption).toUpperCase() === 'F'};
+  const item = {brandId, sku, inventoryId, quantity: 1, type: implement ? 'attachment' : 'tool', setupSelected: clean(product.AssemblyOption).toUpperCase() === 'F'};
   const body = (paymentMethod, financeProgramIds = {}) => ({items: [item], paymentMethod, fulfillment: pickup, zip: '', financeProgramIds});
   const cashCredit = async () => {
    const methods = ['cash', 'credit'];
@@ -76,6 +76,13 @@
   const financing = async () => {
    const data = await request('/customer-finance-programs', {brandId, sku, inventoryId, quantity: 1,
     ...(inventoryId ? {inventorySelectionRequired: true} : {})}, signal);
+   if (implement) {
+    const program = root.WestEndPayments.bestMarketplaceFinanceProgram(data.programs);
+    if (!program) return null;
+    const estimate = await root.WestEndPayments.quote(brandId, sku, product, 'finance', program, '');
+    return {quote: {total: estimate.outTheDoor}, freightPending: !estimate.freightConfirmed,
+     plan: {program, monthlyPayment: estimate.monthly, requiredDown: estimate.requiredDown, applicationFee: estimate.applicationFee}};
+   }
    let unconfirmed = false;
    for (const program of orderPrograms(data.programs)) {
     try {

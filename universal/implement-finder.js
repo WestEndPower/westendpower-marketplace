@@ -4,6 +4,7 @@
   const kit = window.WEPKitComponents;
   const $ = id => document.getElementById(id);
   const form = $('tractor-specs');
+  const lookup = $('implement-lookup');
   const search = $('market-search');
   const grid = $('market-grid');
   const app = $('market-app');
@@ -13,6 +14,16 @@
   const resultsNav = node('div', '', {class: 'implement-result-nav'});
   const resultStatus = node('span', '', {role: 'status'});
   const compare = new Set();
+  const paymentPreviews = new Map();
+  const payments = window.WestEndPayments;
+  const financeObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      financeObserver.unobserve(entry.target);
+      const row = rows.find(item => item.SKU === entry.target.dataset.key);
+      if (row) void showCardFinance(row);
+    }
+  }, {rootMargin: '100px'}) : null;
   let scoped = [];
   const fields = Object.keys(rules.labels);
   const contacts = {
@@ -111,6 +122,63 @@
     card.append(heading, windowEl, rotation);
     return card;
   }
+  function paymentPreview(row) {
+    if (!paymentPreviews.has(row.SKU)) {
+      const pending = (async () => {
+        const programs = await payments.programs('YANMAR', row.SKU, '');
+        const program = payments.bestMarketplaceFinanceProgram(programs);
+        const summary = program ? await payments.quote('YANMAR', row.SKU, row, 'finance', program, '') : null;
+        return {programs, summary};
+      })().catch(() => null);
+      paymentPreviews.set(row.SKU, pending);
+    }
+    return paymentPreviews.get(row.SKU);
+  }
+
+  function financeLinks(row) {
+    const destination = link({row, build: true});
+    const action = (label, section) => '<a class="market-payment-options" data-implement-action="build" href="' +
+      html(destination.href + '#' + section) + '">' + label + '</a>';
+    return '<div class="market-card-price-links">' + action('View All Promotions', 'implement-promotions') +
+      action('Out-the-Door Price', 'wep-itemized-quote') + '</div>';
+  }
+
+  async function showCardFinance(row) {
+    const preview = await paymentPreview(row);
+    const host = grid.querySelector('[data-key="' + CSS.escape(row.SKU) + '"] [data-implement-finance]');
+    if (!host || !preview?.summary) return;
+    const {summary} = preview;
+    host.innerHTML = window.WestEndMarketplaceCard.financeMarkup(summary, financeLinks(row), {
+      money: price, rebateNote: summary.rebateCompatible === false, freightNote: !summary.freightConfirmed
+    });
+  }
+
+  function priceTagLink(row) {
+    const tag = new URL('price-tag.html', location.href);
+    tag.search = new URLSearchParams({brand: 'YANMAR', sku: row.SKU, implement: '1', return: link({row}).search});
+    return tag.href;
+  }
+
+  async function showInventory(row) {
+    const dialog = $('implement-inventory');
+    const status = $('implement-inventory-status');
+    dialog.dataset.sku = row.SKU;
+    $('implement-inventory-title').textContent = 'Inventory · ' + row.SKU;
+    $('implement-print-tag').href = priceTagLink(row);
+    status.textContent = 'Checking availability…';
+    dialog.showModal();
+    const publishedStatus = rules.clean(row.Availability);
+    try {
+      const stock = await payments.inventory('YANMAR', row.SKU);
+      if (dialog.dataset.sku !== row.SKU) return;
+      const count = stock.reduce((total, unit) => total + Number(unit.quantity), 0);
+      status.textContent = count > 0 ? 'In stock (' + count + ')' :
+        /^Available to Order$/i.test(publishedStatus) ? 'Available to Order' : 'Contact us to confirm availability.';
+    } catch {
+      if (dialog.dataset.sku === row.SKU) status.textContent = 'Contact us to confirm availability.';
+    }
+  }
+
   function card({row, fit}, index) {
     const variant = {sku: row.SKU, description: row.Description, price: unitPrice(row) || 0, marketplaceRow: {
       ...row, ImageURL: rules.photo(row) || rules.categoryImage(row)
@@ -119,14 +187,13 @@
     if (fit.clearance !== null) fitNotes.unshift(fit.clearance >= 0 ? 'Covers both rear tire tracks' :
       Math.abs(fit.clearance) + ' in. narrower than your rear tire tracks');
     const notes = fitNotes.map(note => '<small class="implement-fit-note">' + html(note) + '</small>').join('');
-    const tag = new URL('price-tag.html', location.href);
-    tag.search = new URLSearchParams({brand: 'YANMAR', sku: row.SKU, implement: '1', return: link({row}).search});
     const sale = kit.activeSale(row), msrp = kit.amount(row.MSRP);
     const family = {brand: 'YANMAR', key: row.SKU, model: row.Model, componentType: 'attachment', variants: [variant]};
     const status = rules.clean(row.Availability);
     const stock = /^(?:Available to Order|Normally In Stock)$/i.test(status);
     return window.WestEndMarketplaceCard.render(family, {
-      implement: {tagUrl: tag.href, buildUrl: link({row, build: true}).href, notes},
+      implement: {buildUrl: link({row, build: true}).href, notes,
+        finance: variant.price > 0 ? '<div data-implement-finance>' + financeLinks(row) + '</div>' : ''},
       selectedPriceVariant: () => variant,
       priceChoices: () => [{v: variant, variants: [variant]}],
       pricePanel: () => '<div class="pp-box pp-compact-base" data-pp-box="tool"><button type="button" class="pp-price-select" data-implement-action="' +
@@ -152,7 +219,8 @@
     const showingCategories = !selectedCategory && !query;
     categoryPanel.hidden = !showingCategories;
     layout.hidden = showingCategories;
-    form.hidden = showingCategories;
+    form.hidden = lookup.hidden = showingCategories;
+    financeObserver?.disconnect();
     app.classList.toggle('shop-category-home', showingCategories);
     if (showingCategories) {
       const groups = new Map();
@@ -168,6 +236,13 @@
       resultStatus.textContent = scoped.length ? scoped.length + (scoped.length === 1 ? ' implement' : ' implements') : 'No implements match the current filters.';
       grid.innerHTML = scoped.map(card).join('');
       updateCompare();
+      for (const element of grid.querySelectorAll('.market-card:has([data-implement-finance])')) {
+        if (financeObserver) financeObserver.observe(element);
+        else {
+          const row = rows.find(item => item.SKU === element.dataset.key);
+          if (row) void showCardFinance(row);
+        }
+      }
     }
     history.replaceState(history.state, '', link({row: activeRow}) + location.hash);
   }
@@ -201,11 +276,12 @@
     $('market-compare-content').replaceChildren(content);
     $('market-compare-dialog').showModal();
   }
-  function enterBuild(row) {
+  function enterBuild(row, section = '') {
     activeRow = row;
     history.replaceState(history.state, '', link({row}));
     const {checks} = check(row);
     const destination = link({row, build: true});
+    destination.hash = section;
     if (!checks.length) { location.assign(destination); return; }
     $('fit-checks').replaceChildren(...checks.map(issue => node('li', issue)));
     $('continue-to-build').href = destination.href;
@@ -219,7 +295,10 @@
     results.hidden = false;
     grid.hidden = true;
     results.querySelector('.market-results-actions').hidden = true;
-    form.hidden = true;
+    form.hidden = lookup.hidden = true;
+    layout.querySelector('.market-sidebar').hidden = true;
+    layout.querySelector('[data-mobile-filters-open]').hidden = true;
+    app.classList.add('implement-build-mode');
     $('implement-build').hidden = false;
     browseNavigation(row.Description || row.SKU);
     resultsNav.querySelector('a').textContent = 'Back to Implements';
@@ -266,9 +345,70 @@
       }
     };
     card.append(options);
+    if (!add.disabled) card.append(buildPayments(row, quantity, setup));
     $('build-content').replaceChildren(card);
+    if (location.hash) $(location.hash.slice(1))?.scrollIntoView();
     return true;
   }
+  function buildPayments(row, quantity, setup) {
+    const section = node('div');
+    const promotions = node('section', '', {id: 'implement-promotions'});
+    const offers = node('div', 'Checking financing…', {role: 'status'});
+    const quote = node('section', '', {id: 'wep-itemized-quote'});
+    const total = node('p', 'Choose a quantity to check pricing.', {role: 'status'});
+    promotions.append(node('h3', 'Promotions and financing'), offers);
+    quote.append(node('h3', 'Out-the-Door Price'), total, button('Contact Us', () => showContact(row)));
+    section.append(promotions, quote);
+    let requestVersion = 0;
+    async function update() {
+      if (!quantity.checkValidity()) return;
+      const version = ++requestVersion;
+      const count = quantity.valueAsNumber;
+      offers.textContent = 'Checking financing…';
+      total.textContent = 'Checking out-the-door pricing…';
+      const plans = count === 1 ? paymentPreview(row) :
+        payments.programs('YANMAR', row.SKU, '', count).then(programs => ({programs})).catch(() => null);
+      void plans.then(preview => {
+        if (version !== requestVersion) return;
+        offers.replaceChildren();
+        if (!preview?.programs.length) {
+          offers.textContent = preview ? 'No eligible financing is currently listed.' : 'Contact us to check financing.';
+          return;
+        }
+        const list = node('ul');
+        for (const program of preview.programs) {
+          const expiration = payments.programExpirationLabel(program);
+          list.append(node('li', Number(program.APR).toFixed(2) + '% for ' + program.TermMonths + ' months' +
+            (expiration ? ' · ' + expiration : '') +
+            (payments.programAllowsRebate(program) ? '' : ' · In lieu of customer rebate')));
+        }
+        offers.append(list, node('p', 'Contact us to confirm financing, including setup and freight.'));
+      });
+      try {
+        const item = rules.cartRow(row, count, setup.checked, unitPrice(row));
+        const response = await fetch('https://westendpower-configurator-api.westendpower-nm.workers.dev/marketplace-quote', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({items: [item], paymentMethod: 'cash', fulfillment: 'NEW_MILFORD', zip: ''})
+        });
+        const result = await response.json();
+        if (version !== requestVersion) return;
+        if (!response.ok || !result.ok || result.issues?.length || result.excludedFactoryFreight?.length ||
+          typeof result.total !== 'number' || !Number.isFinite(result.total)) {
+          total.textContent = result.excludedFactoryFreight?.length ? 'Factory freight must be confirmed before we can give an out-the-door price.' :
+            'Contact us to confirm your out-the-door price.';
+          return;
+        }
+        total.textContent = 'Cash / bank check at New Milford pickup · ' + price(result.total);
+      } catch {
+        if (version === requestVersion) total.textContent = 'Contact us to confirm your out-the-door price.';
+      }
+    }
+    quantity.addEventListener('change', update);
+    setup.addEventListener('change', update);
+    void update();
+    return section;
+  }
+
   function updateContact() {
     const store = contacts[$('contact-store').value];
     const lines = Object.entries(tractor()).filter(([, value]) => value)
@@ -326,6 +466,7 @@
     if (['brand', 'model'].includes(event.target.name)) clearLookupPrompt();
     if (rows.length) render();
   });
+  form.elements.fullWidth.addEventListener('change', render);
   form.addEventListener('submit', event => event.preventDefault());
   form.addEventListener('reset', () => {
     clearLookupPrompt();
@@ -339,8 +480,23 @@
     search.value = params.get('q') || '';
     search.placeholder = 'Search implements, SKUs, or types…';
     app.querySelector('.market-shop-nav').hidden = true;
-    app.querySelector('.market-sidebar').hidden = true;
-    layout.querySelectorAll('[data-mobile-filters-open],[data-mobile-filters-close]').forEach(element => element.hidden = true);
+    const mobileToggle = layout.querySelector('[data-mobile-filters-open]');
+    mobileToggle.setAttribute('aria-controls', 'tractor-specs');
+    const mobileFilters = open => {
+      document.body.classList.toggle('market-mobile-filters-open', open);
+      mobileToggle.setAttribute('aria-expanded', String(open));
+    };
+    mobileFilters(false);
+    mobileToggle.addEventListener('click', () => mobileFilters(true));
+    layout.querySelectorAll('[data-mobile-filters-close]').forEach(element => {
+      element.addEventListener('click', () => { mobileFilters(false); mobileToggle.focus(); });
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && document.body.classList.contains('market-mobile-filters-open')) {
+        mobileFilters(false);
+        mobileToggle.focus();
+      }
+    });
     results.prepend(resultsNav);
     $('market-context-panel').hidden = true;
     $('shop-carousel-pause').hidden = true;
@@ -367,7 +523,12 @@
       const action = event.target.closest('[data-implement-action]');
       const row = action && rows.find(item => item.SKU === action.closest('[data-key]')?.dataset.key);
       if (!row) return;
-      if (action.dataset.implementAction === 'build') enterBuild(row);
+      if (action.dataset.implementAction === 'build') {
+        if (action.href && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)) return;
+        event.preventDefault();
+        enterBuild(row, action.hash);
+      }
+      else if (action.dataset.implementAction === 'inventory') void showInventory(row);
       else showContact(row);
     });
     grid.addEventListener('change', event => {

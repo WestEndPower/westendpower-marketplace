@@ -128,7 +128,7 @@
   if((dealer||battery&&tool.chainsawBarTrial&&viewSku===displaySku)&&cardOptions&&cardOptions!=='[]')tagParams.set('cardOptions',cardOptions);
   if(dealer)tagParams.set('dealerSpecial','1');
   if(equipmentTag||dealer)for(const key of ['unit','inventoryId','stockChoice'])if(build.searchParams.has(key))tagParams.set(key,build.searchParams.get(key));
-  const showroomAction=implement?'<a href="'+escape(implement.tagUrl)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>':dealer||battery||equipmentTag
+  const showroomAction=implement?'<button type="button" class="market-inventory-button" data-implement-action="inventory" title="Check implement inventory"><span aria-hidden="true">✓</span> Inventory</button>':dealer||battery||equipmentTag
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
@@ -169,8 +169,11 @@
     (battery||includedBattery?'<a href="'+escape(runtime.href)+'" title="View run and charge times" data-wep-runtime-brand="'+escape(f.brand)+'" data-wep-runtime-sku="'+escape(tool.sku)+'">Run Times</a>':'')+
     (implement?implementAction:dealer?packages?.actions(f,context,build.href)||'':component?'<button type="button" data-component-add="'+escape(f.key)+'" aria-label="Add selected component to cart">🛒 Add</button>':equipment?.actions(f,context)||window.WestEndPackagePricing?.actions(f,context)||'')+
     '</div><div class="market-card-after-actions"><span class="pp-cart-status" role="status" aria-live="polite"></span>'+
-    (implement?implement.notes||'':component&&!dealer?'':cardFinanceMarkup(f,build.href,Boolean(dealer)))+'</div></section></div></article>';
+    (implement?(implement.notes||'')+(implement.finance||''):component&&!dealer?'':cardFinanceMarkup(f,build.href,Boolean(dealer)))+'</div></section></div></article>';
  }
- window.WestEndMarketplaceCard={render,expiration,skuOptionGroups,openSkuPicker};
+ function financeMarkup(summary,links,{rebateNote=false,freightNote=false,money}){
+  return '<div class="market-card-finance"><div class="market-card-finance-apr">'+escape(summary.aprLabel)+' for '+escape(summary.termMonths)+' Months</div>'+'<div class="market-card-finance-payment"><strong>'+money(summary.monthly)+'<span> per Month (est.)</span></strong></div>'+'<div class="market-card-finance-down"'+(summary.requiredDown>0?'':' aria-hidden="true"')+'>'+(summary.requiredDown>0?money(summary.requiredDown)+' required down':'&nbsp;')+'</div>'+((summary.expirationLabel||rebateNote)?'<div class="market-card-finance-note">'+escape(summary.expirationLabel||'')+(rebateNote?' <span class="market-card-finance-rebate">(In lieu of customer rebate)</span>':'')+'</div>':'')+(freightNote?'<div class="market-card-finance-note">Excludes factory freight pending confirmation</div>':'')+links+'</div>';
+ }
+ window.WestEndMarketplaceCard={render,financeMarkup,expiration,skuOptionGroups,openSkuPicker};
 })();
 

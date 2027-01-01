@@ -8,14 +8,18 @@ const app = document.getElementById('market-app');
 app.classList.add('implements-market');
 const main = app.querySelector('.market-main');
 const controls = document.importNode(template.content, true);
-main.prepend(controls.querySelector('#tractor-specs'), controls.querySelector('#implement-build'));
+const sidebar = app.querySelector('.market-sidebar');
+const filterHead = sidebar.querySelector('.market-mobile-filter-head');
+filterHead.querySelector('h2').textContent = 'Find implements for your tractor';
+sidebar.replaceChildren(filterHead, controls.querySelector('#tractor-specs'));
+main.prepend(controls.querySelector('#implement-lookup'), controls.querySelector('#implement-build'));
 app.append(controls);
 
 const style = document.createElement('link');
 style.rel = 'stylesheet';
-style.href = 'universal/implements.css?v=market-layout1';
+style.href = 'universal/implements.css?v=compact-layout1';
 document.head.append(style);
 
 await import('./build-buy-tools.js');
 await import('./implement-finder-rules.js');
-await import('./implement-finder.js?v=market-layout1');
+await import('./implement-finder.js?v=compact-layout1');

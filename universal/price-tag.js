@@ -341,20 +341,20 @@
    (stockPricing || offers.implementUrl ? 'See price in Build &amp; Buy' : 'Confirm with store') + '</span>';
   const methodCards = card('cash', 'Cash / Bank Check', cardTotal(cash), cash ? complete : retry) +
    card('credit', 'Credit Card', cardTotal(credit), credit ? complete : retry);
-  let financeCard = card('finance', 'Financing', '', offers.implementUrl
-   ? '<span class="gas-payment-caption">Confirm with store</span>' : offers.financeUnavailable
+  let financeCard = card('finance', 'Financing', '', offers.financeUnavailable
    ? '<span class="gas-payment-caption">No eligible offer currently listed</span>' : retry);
   let financingTerms = '';
   if (finance) {
-   const {quote, plan} = finance, program = plan.program;
+   const {quote, plan, freightPending} = finance, program = plan.program;
    const expiration = window.WestEndPayments.programExpirationLabel(program).replace(/^Expires /, 'Ends ');
-   financeCard = '<a class="gas-payment-card gas-payment-finance" href="' + esc(url.href) +
+   financeCard = '<a class="gas-payment-card gas-payment-finance" href="' + esc(offers.implementUrl || url.href) +
     '" target="_blank" rel="noopener" title="Review financing in Build &amp; Buy"><h3>' +
     Number(program.APR).toFixed(2) + '% APR · ' + Number(program.TermMonths) + ' months<sup>*</sup></h3><strong>' +
     format.format(plan.monthlyPayment) + '<small> / month est.</small></strong>' +
     (expiration ? '<span>' + esc(expiration) + '</span>' : '') + '</a>';
    const lender = clean(program.Lender);
-   const amounts = ['Financing out the door ' + format.format(quote.total), format.format(plan.requiredDown) + ' down'];
+   const amounts = [freightPending ? 'Excludes factory freight pending confirmation' :
+    'Financing out the door ' + format.format(quote.total), format.format(plan.requiredDown) + ' down'];
    if (plan.applicationFee) amounts.push(format.format(plan.applicationFee) + ' fee financed');
    const terms = [program.Disclaimer, program.Disclosure, program.Requirements, program.Terms].map(clean).filter(Boolean);
    financingTerms = '<p class="gas-payment-note">* ' + esc([amounts.join(' · ') + '.', lender ? lender.replace(/\.$/, '') + '.' : '', 'Subject to credit approval.',
@@ -401,8 +401,10 @@
     const contact = new URL(finder);
     contact.searchParams.set('contact', '1');
     const qr = await import('./vendor/qrcode-generator.js').catch(() => null);
+    const paymentOptions = payable ? await window.WEPShowroomPayments.load(product, params, AbortSignal.timeout(12000), {implement: true, orderable: true}) : {};
     app.classList.add('gas-sheet');
     app.innerHTML = equipmentTag({...product, ImageURL:photo}, brand, qr?.default, {
+     ...paymentOptions,
      implementUrl: payable ? finder.href : contact.href,
      contactUrl: payable ? '' : contact.href,
      photoNote: !rules.photo(product) && photo ? 'Category photo' : ''
