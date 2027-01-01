@@ -5,8 +5,13 @@
 #market-app.implements-market .implement-result-nav a{color:inherit}
 #market-app.implements-market #market-category-panel h1{margin:0;padding:.55rem .75rem;color:#fff;font-size:1.1rem}
 #market-app.implements-market .shop-tile-name,#market-app.implements-market .shop-sublabel{text-decoration:none}
-#market-app.implements-market #tractor-specs{padding:.65rem;color:#19281e}
-#market-app.implements-market .spec-inputs{display:grid;gap:.55rem}
+#market-app.implements-market #tractor-specs{padding:.65rem;margin:0 0 8px;border:1px solid #cbd1d6;border-radius:10px;background:#fff;color:#19281e}
+#market-app.implements-market .tractor-specs-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;margin-bottom:.55rem}
+#market-app.implements-market .tractor-specs-header h2{margin:0;font-size:1rem}
+#market-app.implements-market .tractor-specs-header button{font-size:.85rem}
+#market-app.implements-market .spec-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr));gap:.55rem}
+#market-app.implements-market #implement-type-options input{accent-color:#17631b}
+#market-app.implements-market #implement-type-options input:checked+span{font-weight:700}
 #market-app.implements-market #implement-lookup{padding:.45rem .65rem;margin-bottom:10px;border:1px solid #cbd1d6;border-radius:10px;background:#f6f8f6;color:#19281e}
 #market-app.implements-market #implement-lookup .implement-filter-actions{margin:0}
 #market-app.implements-market #implement-lookup .check{margin-left:.45rem}
