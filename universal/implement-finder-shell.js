@@ -28,4 +28,4 @@ document.head.append(style);
 
 await import('./build-buy-tools.js');
 await import('./implement-finder-rules.js');
-await import('./implement-finder.js?v=implement-tag-polish1');
+await import('./implement-finder.js?v=implement-fit-copy1');
