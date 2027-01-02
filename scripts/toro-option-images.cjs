@@ -3,7 +3,9 @@ const fs=require('node:fs'),path=require('node:path');
 const imageName=/^[A-Za-z0-9_. -]+\.(?:jpe?g|png|webp|gif|svg)$/i;
 function prepareImages(rows,sourceFile,root,{imagesSelected=false}={}){
  const sourceRoot=path.dirname(path.dirname(sourceFile)),folder=path.join(sourceRoot,'images','products');
- const names=fs.existsSync(folder)?fs.readdirSync(folder).filter(name=>imageName.test(name)):[],jobs=new Map();
+ const targetFolder=path.join(root,'brands','toro','images','products');
+ const imageNames=directory=>fs.existsSync(directory)?fs.readdirSync(directory).filter(name=>imageName.test(name)):[];
+ const names=imageNames(folder),targetNames=imageNames(targetFolder),jobs=new Map(),missing=new Set();
  for(const row of rows){
   let image=String(row.ImageURL||'').trim().replace(/\\/g,'/');
   if(/^(?:https?:)?\/\//i.test(image))continue;
@@ -20,14 +22,25 @@ function prepareImages(rows,sourceFile,root,{imagesSelected=false}={}){
   if(!/^images\/products\//i.test(image)||!imageName.test(filename))throw Error('Unsupported Toro option image path: '+image);
   const matches=names.filter(name=>name.toLowerCase()===filename.toLowerCase());
   if(matches.length>1)throw Error('Ambiguous Toro image capitalization: '+image);
-  image='images/products/'+(matches[0]||filename);
-  const source=path.join(sourceRoot,image),relativeTarget='brands/toro/'+image,target=path.join(root,relativeTarget);
+  const published=targetNames.filter(name=>name.toLowerCase()===filename.toLowerCase());
+  if(published.length>1)throw Error('Ambiguous Marketplace Toro image capitalization: '+image);
+  const source=path.join(folder,matches[0]||filename);
+  image='images/products/'+(published[0]||matches[0]||filename);
+  const relativeTarget='brands/toro/'+image,target=path.join(root,relativeTarget);
+  if(!fs.existsSync(source)){
+   if(fs.existsSync(target)&&fs.statSync(target).isFile()&&fs.statSync(target).size>0)row.ImageURL=relativeTarget;
+   else{
+    row.ImageURL='';
+    missing.add(String(row.SKU||'').trim()+' ('+filename+')');
+   }
+   continue;
+  }
   row.ImageURL=relativeTarget;
-  if(!fs.existsSync(source)){if(fs.existsSync(target))continue;throw Error('Toro option image missing: '+source);}
   if(!fs.statSync(source).isFile())throw Error('Toro option image is not a file: '+source);
   const after=fs.readFileSync(source);if(!after.length)throw Error('Toro option image is empty: '+source);
   jobs.set(relativeTarget,{name:image,target,before:fs.existsSync(target)?fs.readFileSync(target):null,after,image:true,backupPath:image,rows:1});
  }
+ if(missing.size)console.warn('Toro option photos unavailable; showing Coming Soon: '+[...missing].join(', '));
  return [...jobs.values()];
 }
 function prepareProductImages(rows,sourceFile,root){
