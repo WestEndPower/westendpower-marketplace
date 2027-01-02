@@ -67,6 +67,23 @@
   }
   return [explicit];
  }
+ function componentPhotoCandidates(brand,kind,sku,value){
+  const brandKey=clean(brand).toLowerCase();
+  const root=/^[a-z0-9-]+$/.test(brandKey)?'brands/'+brandKey+'/':'';
+  const explicit=clean(value).replace(/\\/g,'/').replace(/^\.\//,'');
+  const workbook=root&&/^images\//i.test(explicit)?[root+explicit]:photoCandidates(brand,value);
+
+  const skuName=clean(sku);
+  if(!root||!skuName||!['battery','charger'].includes(kind))return [...new Set(workbook)];
+  const directories=new Set([kind==='battery'?'images/batteries':'images/chargers']);
+  const workbookPath=explicit.match(/^(?:brands\/[^/]+\/)?(images\/[^?#]+)\/[^/?#]+$/i);
+  if(workbookPath)directories.add(workbookPath[1]);
+  directories.add(brandKey==='stihl'?'images/Products':'images/products');
+  const files=[skuName,skuName.replace(/\s+/g,'')];
+  const local=[...directories].flatMap(directory=>files.flatMap(file=>
+   ['jpg','webp','png','jpeg'].map(extension=>root+directory+'/'+encodeURIComponent(file)+'.'+extension)));
+  return [...new Set([...local,...workbook])];
+ }
  function categoryPhotoMarkup(rows){
   const choices=rows.map(row=>photoCandidates(row.BrandID||row.BrandName,row.ImageURL)).filter(paths=>paths.length);
   if(!choices.length)return '<span>View equipment</span>';
@@ -145,7 +162,10 @@
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
-  const [image,...retryImages]=photoCandidates(f.brand,tool.marketplaceRow ? tool.marketplaceRow.ImageURL : f.image);
+  const imageUrl=tool.marketplaceRow?.ImageURL||f.image;
+  const [image,...retryImages]=component
+   ? componentPhotoCandidates(f.brand,f.componentType,tool.sku,imageUrl)
+   : photoCandidates(f.brand,imageUrl);
   const imageAttributes=image?window.WEPResponsiveImages?.attributes(image)||'':'';
   const imageLoading=context.imagePriority==='high'?'loading="eager" fetchpriority="high" decoding="async"':'loading="lazy" decoding="async"';
   const imageMarkup=image?'<img data-wep-card-photo src="'+escape(image)+'" alt="'+escape(heading)+'" '+imageLoading+' '+imageAttributes+
