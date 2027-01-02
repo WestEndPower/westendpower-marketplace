@@ -58,19 +58,28 @@
   return '<div class="market-offer-row market-savings-banner"><div class="market-offer-promo"><strong>'+escape(heading)+'</strong>'+(end?'<small>'+escape(end)+'</small>':'')+'</div></div>';
  }
  const photoComingSoon='Coming Soon';
- function photoCandidates(f,tool){
-  const explicit=clean(tool.marketplaceRow ? tool.marketplaceRow.ImageURL : f.image);
+ function photoCandidates(brand,value){
+  const explicit=clean(value);
   if(!explicit||/^(?:SKU|MODEL)$/i.test(explicit))return [];
-  if(clean(f.brand).toUpperCase()==='TORO'){
+  if(clean(brand).toUpperCase()==='TORO'){
    const relative=explicit.replace(/\\/g,'/').replace(/^\.\//,'');
    if(/^images\//i.test(relative))return ['brands/toro/'+relative,explicit];
   }
   return [explicit];
  }
+ function categoryPhotoMarkup(rows){
+  const choices=rows.map(row=>photoCandidates(row.BrandID||row.BrandName,row.ImageURL)).filter(paths=>paths.length);
+  if(!choices.length)return '<span>View equipment</span>';
+  const [image,...retries]=choices[Math.floor(Math.random()*choices.length)];
+  return '<img loading="lazy" src="'+escape(image)+'" alt="" data-wep-tile-photo'+
+   (retries.length?' data-wep-photo-retries="'+escape(retries.join('|'))+'"':'')+'>'+
+   '<span data-wep-tile-placeholder hidden>View equipment</span>';
+ }
  // The responsive image handler retries its original first on the document.
  window.addEventListener?.('error',event=>{
   const photo=event.target;
-  if(photo?.tagName!=='IMG'||!photo.hasAttribute('data-wep-card-photo')||photo.dataset.wepOriginalImage)return;
+  if(photo?.tagName!=='IMG'||photo.dataset.wepOriginalImage||
+     !(photo.hasAttribute('data-wep-card-photo')||photo.hasAttribute('data-wep-tile-photo')))return;
   const link=photo.parentElement;
   const [retry,...remaining]=(photo.dataset.wepPhotoRetries||'').split('|');
   if(retry){
@@ -78,10 +87,14 @@
    photo.src=retry;
    return;
   }
-  const label=link.querySelector('.wep-card-photo-label');
-  link.classList.add('wep-card-photo-placeholder');
+  const tile=photo.hasAttribute('data-wep-tile-photo');
+  const label=link.querySelector(tile?'[data-wep-tile-placeholder]':'.wep-card-photo-label');
+  if(!label)return;
   label.hidden=false;
-  link.setAttribute('aria-label',link.getAttribute('aria-label')+' — '+label.textContent);
+  if(!tile){
+   link.classList.add('wep-card-photo-placeholder');
+   link.setAttribute('aria-label',link.getAttribute('aria-label')+' — '+label.textContent);
+  }
   photo.remove();
  },true);
  const msrp=row=>Math.max(0,Number(clean(row?.MSRP).replace(/[$,]/g,''))||0);
@@ -132,7 +145,7 @@
    ? '<a href="price-tag.html?'+escape(tagParams)+'" target="_blank" rel="noopener" title="Open the printable showroom price tag">Price Tag</a>'
    : '<button type="button" class="market-inventory-button" data-pp-inventory title="Check tool and package inventory"><span aria-hidden="true">✓</span> Inventory</button>';
   const runtime=new URL(build);runtime.searchParams.set('view','runtime');
-  const [image,...retryImages]=photoCandidates(f,tool);
+  const [image,...retryImages]=photoCandidates(f.brand,tool.marketplaceRow ? tool.marketplaceRow.ImageURL : f.image);
   const imageAttributes=image?window.WEPResponsiveImages?.attributes(image)||'':'';
   const imageLoading=context.imagePriority==='high'?'loading="eager" fetchpriority="high" decoding="async"':'loading="lazy" decoding="async"';
   const imageMarkup=image?'<img data-wep-card-photo src="'+escape(image)+'" alt="'+escape(heading)+'" '+imageLoading+' '+imageAttributes+
@@ -174,6 +187,6 @@
  function financeMarkup(summary,links,{rebateNote=false,freightNote=false,money}){
   return '<div class="market-card-finance"><div class="market-card-finance-apr">'+escape(summary.aprLabel)+' for '+escape(summary.termMonths)+' Months</div>'+'<div class="market-card-finance-payment"><strong>'+money(summary.monthly)+'<span> per Month (est.)</span></strong></div>'+'<div class="market-card-finance-down"'+(summary.requiredDown>0?'':' aria-hidden="true"')+'>'+(summary.requiredDown>0?money(summary.requiredDown)+' required down':'&nbsp;')+'</div>'+((summary.expirationLabel||rebateNote)?'<div class="market-card-finance-note">'+escape(summary.expirationLabel||'')+(rebateNote?' <span class="market-card-finance-rebate">(In lieu of customer rebate)</span>':'')+'</div>':'')+(freightNote?'<div class="market-card-finance-note">Excludes factory freight pending confirmation</div>':'')+links+'</div>';
  }
- window.WestEndMarketplaceCard={render,financeMarkup,expiration,skuOptionGroups,openSkuPicker};
+ window.WestEndMarketplaceCard={render,categoryPhotoMarkup,financeMarkup,expiration,skuOptionGroups,openSkuPicker};
 })();
 

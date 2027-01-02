@@ -507,3 +507,26 @@ test('category toolbar uses the dedicated Use column across brands',()=>{
  b.context.changed();
  assert.doesNotMatch(b.host.innerHTML,/aria-label="Use"|data-compact-choice="use"/);
 });
+
+test('Toro category tiles resolve brand-folder photos and keep shared paths as fallbacks',()=>{
+ const listeners={},window={addEventListener:(name,listener)=>listeners[name]=listener};
+ vm.runInNewContext(fs.readFileSync('universal/marketplace-card.js','utf8'),{window});
+ const render=window.WestEndMarketplaceCard.categoryPhotoMarkup;
+ assert.match(render([{BrandID:'TORO',ImageURL:'images/products/38361.JPG'}]),
+  /src="brands\/toro\/images\/products\/38361\.JPG".*data-wep-photo-retries="images\/products\/38361\.JPG"/);
+ assert.match(render([{BrandID:'TORO',ImageURL:'brands/toro/images/products/38361.JPG'}]),
+  /src="brands\/toro\/images\/products\/38361\.JPG"/);
+ assert.match(render([{BrandID:'YANMAR',ImageURL:'images/Products/SA223.jpg'}]),/src="images\/Products\/SA223\.jpg"/);
+ assert.equal(render([{BrandID:'TORO',ImageURL:'SKU'}]),'<span>View equipment</span>');
+
+ const label={hidden:true};
+ let removed=false;
+ const target={tagName:'IMG',dataset:{wepPhotoRetries:'images/products/38361.JPG'},
+  hasAttribute:name=>name==='data-wep-tile-photo',parentElement:{querySelector:()=>label},remove(){removed=true;}};
+ listeners.error({target});
+ assert.equal(target.src,'images/products/38361.JPG');
+ assert.equal(label.hidden,true);
+ listeners.error({target});
+ assert.equal(label.hidden,false);
+ assert.equal(removed,true);
+});
